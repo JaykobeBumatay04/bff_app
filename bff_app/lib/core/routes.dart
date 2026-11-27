@@ -6,6 +6,7 @@ import '../features/contribute/ke_routes.dart';
 import '../features/map/br_routes.dart';
 import '../features/reviews/co_routes.dart';
 import '../features/search/rj_routes.dart';
+import 'widgets/widget_gallery.dart';
 
 /// Every route name in BFF. Error, empty and dialog states (e.g. KB-02,
 /// RJ-06) live inside these screens, not as separate routes.
@@ -53,6 +54,9 @@ class Routes {
   static const reviewQueue = '/admin/queue'; // JD-02, JD-03, JD-08
   static const adminReview = '/admin/review'; // JD-04 to JD-07
 
+  // Shared – dev tool to preview every shared widget
+  static const gallery = '/gallery';
+
   static final Map<String, WidgetBuilder> all = {
     ...kbRoutes,
     ...rjRoutes,
@@ -60,5 +64,6 @@ class Routes {
     ...coRoutes,
     ...keRoutes,
     ...jdRoutes,
+    gallery: (_) => const WidgetGallery(),
   };
 }
