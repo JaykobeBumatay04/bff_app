@@ -27,6 +27,30 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _credentialsError;
 
   bool _loading = false;
+  bool _readRouteArgs = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Register passes the new email as an argument when Login wasn't under it.
+    if (_readRouteArgs) return;
+    _readRouteArgs = true;
+    final email = ModalRoute.of(context)?.settings.arguments;
+    if (email is String) _emailController.text = email;
+  }
+
+  Future<void> _openRegister() async {
+    // Untyped on purpose: routes from MaterialApp.routes are
+    // MaterialPageRoute<dynamic>, so pushNamed<String> throws a cast error.
+    final email = await Navigator.pushNamed(context, Routes.register);
+    if (!mounted || email is! String) return;
+    setState(() {
+      _emailController.text = email;
+      _passwordController.clear();
+      _formError = null;
+      _credentialsError = null;
+    });
+  }
 
   @override
   void dispose() {
@@ -142,7 +166,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text("Don't have an account? ", style: AppText.body.copyWith(color: AppColors.textMuted)),
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: () => Navigator.pushNamed(context, Routes.register),
+                      onTap: _openRegister,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
                         child: Text(

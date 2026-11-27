@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
+import 'bff_app_bar.dart';
 
 /// A button on a placeholder screen that opens another route.
 class NextLink {
@@ -29,7 +30,7 @@ class PlaceholderScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(name)),
+      appBar: BffAppBar(title: name),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [

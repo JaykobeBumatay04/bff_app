@@ -1,5 +1,6 @@
 // Import this one file to get every shared BFF widget:
 // import 'package:bff_app/core/widgets/widgets.dart';
+export 'bff_app_bar.dart';
 export 'bff_bottom_nav.dart';
 export 'bff_button.dart';
 export 'bff_card.dart';

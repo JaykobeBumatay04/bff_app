@@ -21,11 +21,13 @@ class _WidgetGalleryState extends State<WidgetGallery> {
   SearchField _search = SearchField.none;
   final _craving = TextEditingController(text: 'silog');
   final _budget = TextEditingController(text: '100');
+  final _password = TextEditingController(text: 'User1234');
 
   @override
   void dispose() {
     _craving.dispose();
     _budget.dispose();
+    _password.dispose();
     super.dispose();
   }
 
@@ -46,7 +48,7 @@ class _WidgetGalleryState extends State<WidgetGallery> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('BFF widget gallery')),
+      appBar: const BffAppBar(title: 'BFF widget gallery'),
       bottomNavigationBar: BffBottomNav(current: _tab, onTap: (t) => setState(() => _tab = t)),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.screenPadding),
@@ -57,6 +59,17 @@ class _WidgetGalleryState extends State<WidgetGallery> {
               const SizedBox(width: AppSpacing.lg),
               Container(color: AppColors.primary, padding: const EdgeInsets.all(8), child: const BffLogo(size: 72, mark: true)),
             ]),
+          ]),
+          _section('App bar', [
+            SizedBox(
+              height: kToolbarHeight,
+              child: BffAppBar(
+                title: 'Create account',
+                showBack: true,
+                onBack: () {},
+                actions: [IconButton(icon: const Icon(Icons.more_vert), tooltip: 'More', onPressed: () {})],
+              ),
+            ),
           ]),
           _section('Buttons', [
             BffButton(label: 'Log in', onPressed: () {}),
@@ -69,8 +82,9 @@ class _WidgetGalleryState extends State<WidgetGallery> {
               Expanded(child: BffButton(label: 'Apply', onPressed: () {})),
             ]),
           ]),
-          _section('Inputs', [
+          _section('Inputs (tap the eye to show the password)', [
             const BffInput(label: 'Email', hint: 'you@email.com'),
+            BffInput(label: 'Password', hint: 'Enter your password', controller: _password, obscureText: true),
             const BffInput(label: 'Password', hint: 'Enter your password', obscureText: true, errorText: 'Wrong email or password'),
             const BffInput(label: 'Your review', hint: 'Share what you ate and how it was', maxLines: 3),
           ]),
