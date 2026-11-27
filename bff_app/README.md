@@ -1,17 +1,34 @@
-# bff_app
+# BFF: Budget Friendly Food – Eat Big, Spend Small
 
-A new Flutter project.
+Flutter app for finding affordable meals near campus within your budget.
 
-## Getting Started
+## Team
+| Code | Member | Builds |
+| --- | --- | --- |
+| KB | Kobe (lead) | Splash, Login, Register, Location, Home, Notifications, Account |
+| RJ | Rjon | Search, Filters, Establishment details, Saved |
+| BR | Bryan | Map, Location, Directions |
+| CO | Coleen | Ratings & reviews |
+| KE | Keith | Contributions and My submissions |
+| JD | JD | Admin and back end |
 
-This project is a starting point for a Flutter application.
+## Run the app
+```
+flutter pub get
+flutter run -d chrome     # quick test in the browser
+flutter run               # on an Android phone or emulator
+```
 
-A few resources to get you started if this is your first Flutter project:
+## Folders
+- `lib/core/theme` – colors, text styles, theme (use these, no hard-coded colors or fonts)
+- `lib/core/widgets` – shared widgets
+- `lib/core/routes.dart` – every route name
+- `lib/features/<module>` – each member's screens
+- `lib/data` – Supabase, models and services
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Git rules
+1. Work only on your branch: `feature/kb`, `feature/rj`, `feature/br`, `feature/co`, `feature/ke`, `feature/jd`.
+2. Every morning: Fetch origin, then Branch → Update from main.
+3. Commit small with clear messages, then Push origin.
+4. When a screen is done, open a Pull Request to `main`. Kobe reviews and merges.
+5. Never commit Supabase keys.

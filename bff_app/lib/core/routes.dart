@@ -1,0 +1,64 @@
+import 'package:flutter/widgets.dart';
+
+import '../features/account/kb_routes.dart';
+import '../features/admin/jd_routes.dart';
+import '../features/contribute/ke_routes.dart';
+import '../features/map/br_routes.dart';
+import '../features/reviews/co_routes.dart';
+import '../features/search/rj_routes.dart';
+
+/// Every route name in BFF. Error, empty and dialog states (e.g. KB-02,
+/// RJ-06) live inside these screens, not as separate routes.
+class Routes {
+  Routes._();
+
+  // KB – Kobe
+  static const splash = '/splash'; // KB-00
+  static const login = '/login'; // KB-01, KB-02
+  static const register = '/register'; // KB-03, KB-04
+  static const home = '/home'; // KB-05, KB-06, KB-07
+  static const notifications = '/notifications'; // KB-08, KB-09
+  static const account = '/account'; // KB-10
+
+  // RJ – Rjon
+  static const search = '/search'; // RJ-01 to RJ-04
+  static const results = '/results'; // RJ-05, RJ-06, RJ-08
+  static const category = '/category'; // RJ-07
+  static const establishment = '/establishment'; // RJ-09, RJ-10
+  static const saved = '/saved'; // RJ-11, RJ-12
+
+  // BR – Bryan
+  static const map = '/map'; // BR-01 to BR-06
+  static const directions = '/directions'; // BR-07 (opens the phone's map app)
+
+  // CO – Coleen
+  static const reviews = '/reviews'; // CO-01, CO-02, CO-07
+  static const writeReview = '/write-review'; // CO-03 to CO-06
+
+  // KE – Keith
+  static const contribute = '/contribute'; // KE-01
+  static const selectEstablishment = '/select-establishment'; // KE-02
+  static const updateType = '/update-type'; // KE-03
+  static const updateMenu = '/update-menu'; // KE-04
+  static const updatePrices = '/update-prices'; // KE-05
+  static const updateInfo = '/update-info'; // KE-06
+  static const newListing = '/new-listing'; // KE-07, KE-08
+  static const reviewSubmission = '/review-submission'; // KE-09
+  static const submitted = '/submitted'; // KE-10
+  static const mySubmissions = '/my-submissions'; // KE-11
+  static const submissionDetail = '/submission-detail'; // KE-12 to KE-14
+
+  // JD – JD
+  static const adminDashboard = '/admin'; // JD-01
+  static const reviewQueue = '/admin/queue'; // JD-02, JD-03, JD-08
+  static const adminReview = '/admin/review'; // JD-04 to JD-07
+
+  static final Map<String, WidgetBuilder> all = {
+    ...kbRoutes,
+    ...rjRoutes,
+    ...brRoutes,
+    ...coRoutes,
+    ...keRoutes,
+    ...jdRoutes,
+  };
+}
