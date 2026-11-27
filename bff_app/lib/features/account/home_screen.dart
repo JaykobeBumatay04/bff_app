@@ -22,11 +22,11 @@ class _HomeScreenState extends State<HomeScreen> {
   final _appState = AppState.instance;
   bool _dialogOpen = false;
 
-  AuthUser? get _user => AuthService.instance.currentUser;
+  AuthUser? get _user => _appState.currentUser;
 
   /// Key for per-user answers. Falls back to a shared key when nobody is
   /// signed in (e.g. opening /home directly during development).
-  String get _userKey => _user?.email ?? '_guest';
+  String get _userKey => _appState.userKey;
 
   String get _firstName {
     final name = _user?.name.trim() ?? '';
@@ -99,7 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   _Header(
                     firstName: _firstName,
                     locationOn: locationOn,
-                    hasUnread: sampleHasUnreadNotifications,
+                    hasUnread: _appState.showBellDot(_userKey),
                     onBellTap: () => Navigator.pushNamed(context, Routes.notifications),
                   ),
                   const SizedBox(height: AppSpacing.xl + AppSpacing.xs),

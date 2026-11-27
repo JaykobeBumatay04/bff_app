@@ -21,7 +21,7 @@ class AuthService {
   static final AuthService instance = AuthService._();
 
   final Map<String, _Account> _accounts = {
-    'ana@ust.edu.ph': (name: 'Ana', password: 'User1234', role: UserRole.user),
+    'ana@ust.edu.ph': (name: 'Ana Santos', password: 'User1234', role: UserRole.user),
     'admin@bff.demo': (name: 'Admin', password: 'Admin1234', role: UserRole.admin),
   };
 
