@@ -94,7 +94,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (user == null) {
       setState(() {
         _loading = false;
-        _credentialsError = 'Wrong email or password';
+        _credentialsError = AuthService.instance.lastError ?? 'Wrong email or password';
       });
       return;
     }

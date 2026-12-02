@@ -114,7 +114,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!created) {
       setState(() {
         _loading = false;
-        _emailError = 'This email is already registered';
+        _emailError = AuthService.instance.lastError ?? 'This email is already registered';
       });
       return;
     }

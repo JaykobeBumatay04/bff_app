@@ -1,4 +1,6 @@
 # Miscellaneous
+.env
+dart_defines.json
 *.class
 *.log
 *.pyc

@@ -2,8 +2,13 @@ import 'package:flutter/material.dart';
 
 import 'core/routes.dart';
 import 'core/theme/app_theme.dart';
+import 'data/supabase_client.dart';
+import 'features/account/auth_service.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initSupabaseIfConfigured();
+  await AuthService.instance.restoreSession();
   runApp(const BffApp());
 }
 
