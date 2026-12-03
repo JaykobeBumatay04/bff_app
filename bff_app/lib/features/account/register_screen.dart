@@ -6,7 +6,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/widgets/widgets.dart';
-import 'auth_service.dart';
+import 'auth_controller.dart';
 
 /// KB-03 Register, KB-04 Register error.
 ///
@@ -21,20 +21,11 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  static const _fillAll = 'Please fill in all fields';
-  static final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
-
-  String? _nameError;
-  String? _emailError;
-  String? _passwordError;
-  String? _confirmError;
-
-  bool _loading = false;
+  final _auth = AuthController();
 
   @override
   void dispose() {
@@ -42,6 +33,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
+    _auth.dispose();
     super.dispose();
   }
 
@@ -55,72 +47,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _register() async {
-    if (_loading) return;
+    if (_auth.registerLoading) return;
     FocusScope.of(context).unfocus();
 
-    final name = _nameController.text.trim();
-    final email = _emailController.text.trim();
-    final password = _passwordController.text;
-    final confirm = _confirmController.text;
-
-    String? nameError;
-    String? emailError;
-    String? passwordError;
-    String? confirmError;
-
-    if (name.isEmpty) nameError = _fillAll;
-
-    if (email.isEmpty) {
-      emailError = _fillAll;
-    } else if (!_emailPattern.hasMatch(email)) {
-      emailError = 'Enter a valid email address';
-    }
-
-    if (password.isEmpty) {
-      passwordError = _fillAll;
-    } else if (password.length < 8) {
-      passwordError = 'Use at least 8 characters';
-    }
-
-    if (confirm.isEmpty) {
-      confirmError = _fillAll;
-    } else if (confirm != password) {
-      confirmError = "Passwords don't match";
-    }
-
-    setState(() => _loading = true);
-
-    // Only ask the service once the email itself is well-formed.
-    if (emailError == null && await AuthService.instance.isEmailRegistered(email)) {
-      emailError = 'This email is already registered';
-    }
-    if (!mounted) return;
-
-    final hasErrors = nameError != null || emailError != null || passwordError != null || confirmError != null;
-    if (hasErrors) {
-      setState(() {
-        _loading = false;
-        _nameError = nameError;
-        _emailError = emailError;
-        _passwordError = passwordError;
-        _confirmError = confirmError;
-      });
-      return;
-    }
-
-    final created = await AuthService.instance.register(name: name, email: email, password: password);
-    if (!mounted) return;
-
-    if (!created) {
-      setState(() {
-        _loading = false;
-        _emailError = AuthService.instance.lastError ?? 'This email is already registered';
-      });
-      return;
-    }
+    final email = await _auth.register(
+      name: _nameController.text,
+      email: _emailController.text,
+      password: _passwordController.text,
+      confirm: _confirmController.text,
+    );
+    if (!mounted || email == null) return;
 
     showBffToast(context, 'Account created. Please log in.');
-    _backToLogin(email.toLowerCase());
+    _backToLogin(email);
   }
 
   @override
@@ -134,85 +73,80 @@ class _RegisterScreenState extends State<RegisterScreen> {
         body: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.xl, AppSpacing.xl, AppSpacing.xl),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Join BFF', style: AppText.h1),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'Find meals that fit your budget near campus.',
-                  style: AppText.body.copyWith(color: AppColors.textMuted),
-                ),
-                const SizedBox(height: AppSpacing.xl),
-                BffInput(
-                  label: 'Full name',
-                  hint: 'Juan Dela Cruz',
-                  controller: _nameController,
-                  keyboardType: TextInputType.name,
-                  textInputAction: TextInputAction.next,
-                  errorText: _nameError,
-                  onChanged: (_) {
-                    if (_nameError != null) setState(() => _nameError = null);
-                  },
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                BffInput(
-                  label: 'Email',
-                  hint: 'you@email.com',
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  errorText: _emailError,
-                  onChanged: (_) {
-                    if (_emailError != null) setState(() => _emailError = null);
-                  },
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                BffInput(
-                  label: 'Password',
-                  hint: 'At least 8 characters',
-                  controller: _passwordController,
-                  obscureText: true,
-                  textInputAction: TextInputAction.next,
-                  errorText: _passwordError,
-                  onChanged: (_) {
-                    if (_passwordError != null) setState(() => _passwordError = null);
-                  },
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                BffInput(
-                  label: 'Confirm password',
-                  hint: 'Re-enter password',
-                  controller: _confirmController,
-                  obscureText: true,
-                  textInputAction: TextInputAction.done,
-                  errorText: _confirmError,
-                  onChanged: (_) {
-                    if (_confirmError != null) setState(() => _confirmError = null);
-                  },
-                  onSubmitted: (_) => _register(),
-                ),
-                const SizedBox(height: AppSpacing.xxl + AppSpacing.sm),
-                BffButton(label: 'Register', onPressed: _loading ? null : _register),
-                const SizedBox(height: AppSpacing.lg),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text('Already have an account? ', style: AppText.body.copyWith(color: AppColors.textMuted)),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _backToLogin,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                        child: Text(
-                          'Log in',
-                          style: AppText.body.copyWith(fontWeight: FontWeight.w700, color: AppColors.primary),
+            child: ListenableBuilder(
+              listenable: _auth,
+              builder: (context, _) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Join BFF', style: AppText.h1),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'Find meals that fit your budget near campus.',
+                    style: AppText.body.copyWith(color: AppColors.textMuted),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  BffInput(
+                    label: 'Full name',
+                    hint: 'Juan Dela Cruz',
+                    controller: _nameController,
+                    keyboardType: TextInputType.name,
+                    textInputAction: TextInputAction.next,
+                    errorText: _auth.nameError,
+                    onChanged: (_) => _auth.clearNameError(),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  BffInput(
+                    label: 'Email',
+                    hint: 'you@email.com',
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    errorText: _auth.emailError,
+                    onChanged: (_) => _auth.clearEmailError(),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  BffInput(
+                    label: 'Password',
+                    hint: 'At least 8 characters',
+                    controller: _passwordController,
+                    obscureText: true,
+                    textInputAction: TextInputAction.next,
+                    errorText: _auth.passwordError,
+                    onChanged: (_) => _auth.clearPasswordError(),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  BffInput(
+                    label: 'Confirm password',
+                    hint: 'Re-enter password',
+                    controller: _confirmController,
+                    obscureText: true,
+                    textInputAction: TextInputAction.done,
+                    errorText: _auth.confirmError,
+                    onChanged: (_) => _auth.clearConfirmError(),
+                    onSubmitted: (_) => _register(),
+                  ),
+                  const SizedBox(height: AppSpacing.xxl + AppSpacing.sm),
+                  BffButton(label: 'Register', onPressed: _auth.registerLoading ? null : _register),
+                  const SizedBox(height: AppSpacing.lg),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text('Already have an account? ', style: AppText.body.copyWith(color: AppColors.textMuted)),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _backToLogin,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                          child: Text(
+                            'Log in',
+                            style: AppText.body.copyWith(fontWeight: FontWeight.w700, color: AppColors.primary),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),

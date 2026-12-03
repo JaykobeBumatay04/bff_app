@@ -7,11 +7,25 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/widgets/widgets.dart';
+import 'auth_controller.dart';
 import 'auth_service.dart';
 
 /// KB-10 Account.
-class AccountScreen extends StatelessWidget {
+class AccountScreen extends StatefulWidget {
   const AccountScreen({super.key});
+
+  @override
+  State<AccountScreen> createState() => _AccountScreenState();
+}
+
+class _AccountScreenState extends State<AccountScreen> {
+  final _auth = AuthController();
+
+  @override
+  void dispose() {
+    _auth.dispose();
+    super.dispose();
+  }
 
   void _onTabTap(BuildContext context, BffTab tab) {
     final route = switch (tab) {
@@ -37,6 +51,7 @@ class AccountScreen extends StatelessWidget {
     );
     if (confirmed != true || !context.mounted) return;
 
+    // Through AppState so its listeners are notified, as before.
     await AppState.instance.signOut();
     if (!context.mounted) return;
     Navigator.pushNamedAndRemoveUntil(context, Routes.login, (_) => false);
@@ -44,7 +59,7 @@ class AccountScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = AppState.instance.currentUser;
+    final user = _auth.currentUser;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
