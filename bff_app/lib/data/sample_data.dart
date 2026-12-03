@@ -2,52 +2,16 @@
 // screens only read from the values below.
 
 import '../core/widgets/status_badge.dart' show SubmissionStatus;
+import 'app_notification.dart';
+import 'place.dart';
 
-class Place {
-  const Place({
-    required this.name,
-    required this.type,
-    required this.distance,
-    required this.rating,
-    required this.priceRange,
-    this.imageUrl,
-  });
-
-  final String name;
-  final String type;
-  final String distance;
-  final double rating;
-  final String priceRange;
-  final String? imageUrl;
-}
+// Re-exported so existing `import 'sample_data.dart'` lines keep seeing the
+// model classes.
+export 'app_notification.dart';
+export 'place.dart';
 
 /// Shown under the greeting when location is allowed.
 const String sampleCurrentArea = 'Sampaloc, Manila';
-
-/// An update about one of the user's submissions (KB-08).
-class AppNotification {
-  const AppNotification({
-    required this.id,
-    required this.status,
-    required this.title,
-    required this.message,
-    required this.time,
-    this.unread = false,
-  });
-
-  final String id;
-
-  /// Picks the icon and its color.
-  final SubmissionStatus status;
-  final String title;
-  final String message;
-
-  /// Relative time shown on the right, e.g. '2h', '1d'.
-  final String time;
-
-  /// Unread when loaded. Reading it later is tracked in AppState.
-  final bool unread;
-}
 
 /// Notifications per user email, newest first. Anyone not listed here
 /// (guests, newly registered accounts) gets none, which shows KB-09.
