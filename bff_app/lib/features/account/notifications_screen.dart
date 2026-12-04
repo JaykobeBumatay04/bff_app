@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/app_state.dart';
 import '../../core/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/widgets/widgets.dart';
-import '../../data/sample_data.dart';
+import '../../data/app_notification.dart';
+import '../home/notification_controller.dart';
 
 /// KB-08 Notifications, KB-09 Notifications – Empty.
 class NotificationsScreen extends StatefulWidget {
@@ -18,7 +18,7 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
-  final _appState = AppState.instance;
+  final _notifications = NotificationController.instance;
 
   @override
   void initState() {
@@ -26,12 +26,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     // Clears Home's bell dot. After the first frame so Home (still in the
     // stack) isn't rebuilt while this route is building.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _appState.markNotificationsVisited(_appState.userKey);
+      if (mounted) _notifications.markVisited();
     });
   }
 
   void _open(AppNotification notification) {
-    _appState.markRead(_appState.userKey, notification);
+    _notifications.open(notification);
     Navigator.pushNamed(context, Routes.submissionDetail, arguments: notification);
   }
 
@@ -50,10 +50,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               : Navigator.pushReplacementNamed(context, Routes.home),
         ),
         body: ListenableBuilder(
-          listenable: _appState,
+          listenable: _notifications,
           builder: (context, _) {
-            final userKey = _appState.userKey;
-            final items = _appState.notifications(userKey);
+            final items = _notifications.items;
 
             if (items.isEmpty) {
               return const Center(
@@ -75,7 +74,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 for (final n in items) ...[
                   _NotificationRow(
                     notification: n,
-                    unread: _appState.isUnread(userKey, n),
+                    unread: _notifications.unread(n),
                     onTap: () => _open(n),
                   ),
                   const Divider(height: 1, thickness: 1, color: AppColors.border),
