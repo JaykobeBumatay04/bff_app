@@ -6,6 +6,7 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/sample_data.dart';
+import '../../data/sample_meals.dart';
 import 'search_controller.dart';
 import 'search_models.dart';
 

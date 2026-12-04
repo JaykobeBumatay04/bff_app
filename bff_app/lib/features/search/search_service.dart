@@ -1,4 +1,5 @@
 import '../../data/sample_data.dart';
+import '../../data/sample_meals.dart';
 import 'search_models.dart';
 
 /// Data layer for Search, Category, Establishment Details, and Saved screens.
