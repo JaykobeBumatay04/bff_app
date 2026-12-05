@@ -145,7 +145,7 @@ class BffSearchController extends ChangeNotifier {
 
   // ---- Establishment Details (RJ-09, RJ-10) ----
 
-  EstablishmentDetail resolveEstablishment(Object? arg) =>
+  EstablishmentDetail? resolveEstablishment(Object? arg) =>
       _service.resolveEstablishment(arg);
 
   List<Meal> menuForPlace(String placeId) => _service.getMenuForPlace(placeId);
