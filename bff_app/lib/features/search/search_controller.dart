@@ -148,7 +148,16 @@ class BffSearchController extends ChangeNotifier {
   EstablishmentDetail? resolveEstablishment(Object? arg) =>
       _service.resolveEstablishment(arg);
 
+  Future<EstablishmentDetail?> fetchEstablishment(Object? arg) =>
+      _service.fetchEstablishment(arg);
+
   List<Meal> menuForPlace(String placeId) => _service.getMenuForPlace(placeId);
+
+  Future<List<Meal>> fetchMenuForPlace(EstablishmentDetail place) =>
+      _service.fetchMenuForPlace(place);
+
+  Future<void> refreshCatalog({bool force = false}) =>
+      _service.refreshCatalog(force: force);
 
   // ---- Saved Items (RJ-10, RJ-11, RJ-12) ----
 

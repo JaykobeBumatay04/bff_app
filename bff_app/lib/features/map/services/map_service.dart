@@ -26,6 +26,10 @@ class MapService {
       'id, name, type, address, hours, contact, image_url, rating, '
       'review_count, price_range, lat, lng, is_active';
 
+  static final RegExp _uuidPattern = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+
   static const Map<String, ({double lat, double lng})> _sampleCoordinates = {
     'est_aling_nena': (lat: 14.6076, lng: 120.9870),
     'est_kuyas_silogan': (lat: 14.6126, lng: 120.9888),
@@ -145,27 +149,29 @@ class MapService {
     final trimmedId = id.trim();
     if (trimmedId.isEmpty) return null;
 
-    try {
-      final client = await _resolveClient();
-      final row = await client
-          .from('establishments')
-          .select(_selectColumns)
-          .eq('id', trimmedId)
-          .eq('is_active', true)
-          .not('lat', 'is', null)
-          .not('lng', 'is', null)
-          .maybeSingle();
+    if (_uuidPattern.hasMatch(trimmedId)) {
+      try {
+        final client = await _resolveClient();
+        final row = await client
+            .from('establishments')
+            .select(_selectColumns)
+            .eq('id', trimmedId)
+            .eq('is_active', true)
+            .not('lat', 'is', null)
+            .not('lng', 'is', null)
+            .maybeSingle();
 
-      if (row != null) {
-        final parsed = EstablishmentLocationModel.tryFromJson(
-          Map<String, dynamic>.from(row),
-        );
-        if (parsed != null && parsed.isActive) {
-          return parsed;
+        if (row != null) {
+          final parsed = EstablishmentLocationModel.tryFromJson(
+            Map<String, dynamic>.from(row),
+          );
+          if (parsed != null && parsed.isActive) {
+            return parsed;
+          }
         }
+      } catch (_) {
+        // Fall through to sample fallback lookup.
       }
-    } catch (_) {
-      // Fall through to sample fallback lookup.
     }
 
     return findFallback(id: trimmedId, name: trimmedId);
@@ -180,9 +186,34 @@ class MapService {
     final trimmedName = name?.trim() ?? '';
     if (trimmedId.isEmpty && trimmedName.isEmpty) return null;
 
-    if (trimmedId.isNotEmpty) {
+    if (trimmedId.isNotEmpty && _uuidPattern.hasMatch(trimmedId)) {
       final byId = await fetchEstablishmentById(trimmedId);
       if (byId != null) return byId;
+    }
+
+    if (trimmedName.isNotEmpty) {
+      try {
+        final client = await _resolveClient();
+        final row = await client
+            .from('establishments')
+            .select(_selectColumns)
+            .ilike('name', trimmedName)
+            .eq('is_active', true)
+            .not('lat', 'is', null)
+            .not('lng', 'is', null)
+            .limit(1)
+            .maybeSingle();
+        if (row != null) {
+          final parsed = EstablishmentLocationModel.tryFromJson(
+            Map<String, dynamic>.from(row),
+          );
+          if (parsed != null && parsed.isActive) {
+            return parsed;
+          }
+        }
+      } catch (_) {
+        // Fall through to list scan / sample fallback.
+      }
     }
 
     final all = await fetchEstablishments();

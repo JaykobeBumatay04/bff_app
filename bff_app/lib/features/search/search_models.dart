@@ -42,6 +42,8 @@ class EstablishmentDetail {
     required this.reviewCount,
     required this.priceRange,
     this.imageUrl,
+    this.latitude,
+    this.longitude,
   });
 
   final String id;
@@ -56,6 +58,8 @@ class EstablishmentDetail {
   final int reviewCount;
   final String priceRange;
   final String? imageUrl;
+  final double? latitude;
+  final double? longitude;
 }
 
 class SearchQuery {

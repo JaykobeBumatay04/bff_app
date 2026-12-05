@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/widgets/widgets.dart';
+import '../../data/supabase_client.dart';
 import 'search_controller.dart';
 import 'search_models.dart';
+import 'search_service.dart';
 
 enum _SavedTab { meals, places }
 
@@ -20,6 +24,19 @@ class SavedScreen extends StatefulWidget {
 class _SavedScreenState extends State<SavedScreen> {
   final _controller = BffSearchController();
   _SavedTab _tab = _SavedTab.meals;
+
+  @override
+  void initState() {
+    super.initState();
+    if (SearchService.isConfigured || isSupabaseInitialized) {
+      unawaited(_refreshCatalog());
+    }
+  }
+
+  Future<void> _refreshCatalog() async {
+    await _controller.refreshCatalog();
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
@@ -145,7 +162,7 @@ class _SavedScreenState extends State<SavedScreen> {
           placeName: meal.placeName,
           price: meal.price,
           rating: meal.rating,
-          distance: meal.distanceLabel,
+          distance: meal.distanceLabel.isEmpty ? null : meal.distanceLabel,
           imageUrl: meal.imageUrl,
           onTap: () => Navigator.pushNamed(
             context,
@@ -186,14 +203,14 @@ class _SavedScreenState extends State<SavedScreen> {
         return PlaceCard(
           name: place.name,
           type: place.type,
-          distance: place.distanceLabel,
+          distance: place.distanceLabel.isEmpty ? null : place.distanceLabel,
           rating: place.rating,
-          priceRange: place.priceRange,
+          priceRange: place.priceRange.isEmpty ? null : place.priceRange,
           imageUrl: place.imageUrl,
           onTap: () => Navigator.pushNamed(
             context,
             Routes.establishment,
-            arguments: place.id,
+            arguments: place,
           ),
           trailing: IconButton(
             icon: const Icon(Icons.delete_outline, color: AppColors.textMuted),
