@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
-import '../../../data/sample_data.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../models/review.dart';
 
 /// Error thrown when [ReviewService] fails to load or save reviews
@@ -18,123 +19,109 @@ class ReviewService {
 
   static final ReviewService instance = ReviewService();
 
-  static const Map<String, String> _samplePlaceNames = {
-    'p1': "Aling Nena's Karinderya",
-    'p2': "Kuya's Silogan",
-    'p3': 'Tapa King Express',
-  };
+  SupabaseClient get _client => Supabase.instance.client;
 
-  final Map<String, List<Review>> _reviewsByPlace = {};
-  bool _seeded = false;
+  Future<String> fetchPlaceName(String establishmentId, {String? fallbackName}) async {
+    final key = establishmentId.trim();
+    if (key.isEmpty) {
+      return (fallbackName != null && fallbackName.trim().isNotEmpty)
+          ? fallbackName.trim()
+          : 'Establishment';
+    }
 
-  void _ensureSeeded() {
-    if (_seeded) return;
-    _seeded = true;
+    try {
+      final row = await _client
+          .from('establishments')
+          .select('name')
+          .eq('id', key)
+          .maybeSingle();
 
-    final now = DateTime.now();
+      final dbName = row?['name']?.toString().trim() ?? '';
+      if (dbName.isNotEmpty) {
+        return dbName;
+      }
+    } catch (_) {
+      // Fall back to route name if network fails
+    }
 
-    _reviewsByPlace['p1'] = [
-      Review(
-        id: 'r1',
-        establishmentId: 'p1',
-        userId: 'u1',
-        userName: 'Ana M.',
-        userEmail: 'ana@ust.edu.ph',
-        rating: 5,
-        comment: 'Sulit yung ulam for students and generous yung rice serving. Mabait din si ate.',
-        photoUrl: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600',
-        createdAt: now.subtract(const Duration(hours: 3)),
-      ),
-      Review(
-        id: 'r2',
-        establishmentId: 'p1',
-        userId: 'u2',
-        userName: 'Miguel R.',
-        userEmail: 'miguel@ust.edu.ph',
-        rating: 4,
-        comment: 'Mabilis yung service kahit lunch rush. Medyo puno lang around 12 PM.',
-        createdAt: now.subtract(const Duration(days: 2)),
-      ),
-    ];
-
-    _reviewsByPlace['p2'] = [
-      Review(
-        id: 'r3',
-        establishmentId: 'p2',
-        userId: 'u3',
-        userName: 'Bea C.',
-        userEmail: 'bea@ust.edu.ph',
-        rating: 5,
-        comment: 'Crispy tapsilog and super budget-friendly after late classes.',
-        createdAt: now.subtract(const Duration(days: 1)),
-      ),
-    ];
-
-  }
-
-  /// Resolves a display name for an establishment ID
-  String resolvePlaceName(String establishmentId, {String? fallbackName}) {
     if (fallbackName != null && fallbackName.trim().isNotEmpty) {
       return fallbackName.trim();
     }
-
-    final key = establishmentId.trim();
-    if (_samplePlaceNames.containsKey(key)) {
-      return _samplePlaceNames[key]!;
-    }
-
-    for (final place in sampleNearbyPlaces) {
-      if (place.name.toLowerCase() == key.toLowerCase()) {
-        return place.name;
-      }
-    }
-
-    return sampleNearbyPlaces.isNotEmpty ? sampleNearbyPlaces.first.name : 'Establishment';
+    return 'Establishment';
   }
 
-  /// Fetches reviews, newest first.
+  /// Fetches all reviews, newest first.
   Future<List<Review>> fetchReviews(String establishmentId) async {
-    _ensureSeeded();
     final key = establishmentId.trim();
     if (key.isEmpty) return const [];
 
-    final list = List<Review>.from(_reviewsByPlace[key] ?? const []);
-    list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    return list;
+    try {
+      final rows = await _client
+          .from('reviews')
+          .select('id, establishment_id, user_id, rating, comment, created_at, profiles(name, email)')
+          .eq('establishment_id', key)
+          .order('created_at', ascending: false);
+
+      final reviews = <Review>[];
+      for (final item in rows) {
+        final parsed = Review.tryFromJson(item);
+        if (parsed != null) {
+          reviews.add(parsed);
+        }
+      }
+      return reviews;
+    } on PostgrestException catch (e) {
+      throw ReviewServiceException(e.message);
+    } catch (_) {
+      throw const ReviewServiceException('Failed to load reviews from Supabase.');
+    }
   }
 
-  /// Adds a new review locally and returns the saved [Review]
   Future<Review> submitReview({
     required String establishmentId,
     required String userName,
     required String userEmail,
     required int rating,
     required String comment,
-    String? photoUrl,
     Uint8List? photoBytes,
   }) async {
-    _ensureSeeded();
     final key = establishmentId.trim();
     if (key.isEmpty) {
       throw const ReviewServiceException('Missing establishment ID.');
     }
 
-    final cleanedPhoto = photoUrl?.trim();
-    final review = Review(
-      id: 'r-${DateTime.now().millisecondsSinceEpoch}',
-      establishmentId: key,
-      userId: userEmail.isNotEmpty ? userEmail : 'local-user',
-      userName: userName,
-      userEmail: userEmail,
-      rating: rating.clamp(1, 5),
-      comment: comment.trim(),
-      photoUrl: (cleanedPhoto != null && cleanedPhoto.isNotEmpty) ? cleanedPhoto : null,
-      photoBytes: photoBytes,
-      createdAt: DateTime.now(),
-    );
+    final authUser = _client.auth.currentUser;
+    if (authUser == null) {
+      throw const ReviewServiceException('Please sign in to submit a review.');
+    }
 
-    _reviewsByPlace.putIfAbsent(key, () => []);
-    _reviewsByPlace[key]!.insert(0, review);
-    return review;
+    try {
+      final inserted = await _client
+          .from('reviews')
+          .insert({
+            'establishment_id': key,
+            'user_id': authUser.id,
+            'rating': rating.clamp(1, 5),
+            'comment': comment.trim(),
+          })
+          .select('id, establishment_id, user_id, rating, comment, created_at')
+          .single();
+
+      return Review(
+        id: inserted['id']?.toString() ?? '',
+        establishmentId: key,
+        userId: authUser.id,
+        userName: userName,
+        userEmail: userEmail,
+        rating: rating.clamp(1, 5),
+        comment: comment.trim(),
+        photoBytes: photoBytes,
+        createdAt: DateTime.tryParse(inserted['created_at']?.toString() ?? '') ?? DateTime.now(),
+      );
+    } on PostgrestException catch (e) {
+      throw ReviewServiceException(e.message);
+    } catch (_) {
+      throw const ReviewServiceException('Could not save your review. Please try again.');
+    }
   }
 }

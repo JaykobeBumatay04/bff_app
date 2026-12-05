@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/app_state.dart';
 import '../../../core/theme/app_colors.dart';
@@ -24,9 +25,20 @@ class ReviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final currentEmail = AppState.instance.currentUser?.email.trim() ?? '';
-    final isMine = currentEmail.isNotEmpty && review.userEmail == currentEmail;
-    final displayName = isMine ? '${review.userName} (You)' : review.userName;
+    final appUser = AppState.instance.currentUser;
+    final currentEmail = appUser?.email.trim() ?? '';
+    String currentAuthId = '';
+    try {
+      currentAuthId = Supabase.instance.client.auth.currentUser?.id ?? '';
+    } catch (_) {}
+
+    final isMine = (currentAuthId.isNotEmpty && review.userId == currentAuthId) ||
+        (currentEmail.isNotEmpty && review.userEmail == currentEmail);
+
+    final baseName = (isMine && (review.userName == 'Thomasian' || review.userName == 'Anonymous'))
+        ? ((appUser?.name.trim().isNotEmpty ?? false) ? appUser!.name.trim() : review.userName)
+        : review.userName;
+    final displayName = isMine ? '$baseName (You)' : baseName;
 
     return BffCard(
       padding: const EdgeInsets.all(AppSpacing.md),
