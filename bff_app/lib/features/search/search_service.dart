@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../data/sample_data.dart';
 import '../../data/sample_meals.dart';
 import '../../data/supabase_client.dart';
+import '../account/auth_service.dart';
 import '../map/controllers/map_controller.dart';
 import '../map/models/establishment_location_model.dart';
 import '../map/services/location_service.dart';
@@ -367,6 +368,78 @@ class SearchService {
     final meals = getAllMeals();
     if (meals.isEmpty) return 200;
     return meals.map((m) => m.price).reduce((a, b) => a > b ? a : b);
+  }
+
+  /// Current signed-in user's Supabase Auth UUID, or null if signed out / offline.
+  String? get currentUserId {
+    if (!isSupabaseInitialized) return null;
+    return AuthService.instance.currentUser?.id ?? supabase.auth.currentUser?.id;
+  }
+
+/// Loads the current user's saved meal and establishment IDs from `saved_items`.
+  Future<({Set<String> mealIds, Set<String> placeIds})> fetchSavedItems() async {
+    final userId = currentUserId;
+    if (userId == null) {
+      return (mealIds: <String>{}, placeIds: <String>{});
+    }
+
+    final rows = await supabase
+        .from('saved_items')
+        .select()
+        .eq('user_id', userId);
+
+    final mealIds = <String>{};
+    final placeIds = <String>{};
+
+    for (final row in rows) {
+      final mealId = row['meal_id']?.toString().trim();
+      final placeId = row['establishment_id']?.toString().trim();
+      if (mealId != null && mealId.isNotEmpty) {
+        mealIds.add(mealId);
+      } else if (placeId != null && placeId.isNotEmpty) {
+        placeIds.add(placeId);
+      }
+    }
+
+    return (mealIds: mealIds, placeIds: placeIds);
+  }
+
+  Future<void> saveMeal(String mealId) async {
+    final userId = currentUserId;
+    if (userId == null || !_uuidPattern.hasMatch(mealId.trim())) return;
+    await supabase.from('saved_items').insert({
+      'user_id': userId,
+      'meal_id': mealId.trim(),
+    });
+  }
+
+  Future<void> unsaveMeal(String mealId) async {
+    final userId = currentUserId;
+    if (userId == null || !_uuidPattern.hasMatch(mealId.trim())) return;
+    await supabase
+        .from('saved_items')
+        .delete()
+        .eq('user_id', userId)
+        .eq('meal_id', mealId.trim());
+  }
+
+  Future<void> savePlace(String placeId) async {
+    final userId = currentUserId;
+    if (userId == null || !_uuidPattern.hasMatch(placeId.trim())) return;
+    await supabase.from('saved_items').insert({
+      'user_id': userId,
+      'establishment_id': placeId.trim(),
+    });
+  }
+
+ Future<void> unsavePlace(String placeId) async {
+    final userId = currentUserId;
+    if (userId == null || !_uuidPattern.hasMatch(placeId.trim())) return;
+    await supabase
+        .from('saved_items')
+        .delete()
+        .eq('user_id', userId)
+        .eq('establishment_id', placeId.trim());
   }
 
   void _cacheEstablishment(EstablishmentDetail detail) {

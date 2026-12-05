@@ -24,18 +24,28 @@ class SavedScreen extends StatefulWidget {
 class _SavedScreenState extends State<SavedScreen> {
   final _controller = BffSearchController();
   _SavedTab _tab = _SavedTab.meals;
+  bool _isInitialLoading = false;
 
   @override
   void initState() {
     super.initState();
     if (SearchService.isConfigured || isSupabaseInitialized) {
-      unawaited(_refreshCatalog());
+      _isInitialLoading = true;
+      unawaited(_loadData());
     }
   }
 
-  Future<void> _refreshCatalog() async {
-    await _controller.refreshCatalog();
-    if (mounted) setState(() {});
+  Future<void> _loadData() async {
+    try {
+      await Future.wait([
+        _controller.refreshCatalog(),
+        _controller.loadSavedItems(force: true),
+      ]);
+    } finally {
+      if (mounted) {
+        setState(() => _isInitialLoading = false);
+      }
+    }
   }
 
   @override
@@ -54,22 +64,42 @@ class _SavedScreenState extends State<SavedScreen> {
     if (route != null) Navigator.pushReplacementNamed(context, route);
   }
 
-  void _removeMeal(Meal meal) {
-    _controller.toggleSavedMeal(meal.id);
-    showBffToast(
-      context,
-      'Removed ${meal.name} from saved',
-      icon: Icons.delete_outline,
-    );
+  Future<void> _removeMeal(Meal meal) async {
+    try {
+      await _controller.toggleSavedMeal(meal.id);
+      if (!mounted) return;
+      showBffToast(
+        context,
+        'Removed ${meal.name} from saved',
+        icon: Icons.delete_outline,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      showBffToast(
+        context,
+        'Could not remove saved meal. Please try again.',
+        icon: Icons.error_outline,
+      );
+    }
   }
 
-  void _removePlace(EstablishmentDetail place) {
-    _controller.toggleSavedPlace(place.id);
-    showBffToast(
-      context,
-      'Removed ${place.name} from saved',
-      icon: Icons.delete_outline,
-    );
+  Future<void> _removePlace(EstablishmentDetail place) async {
+    try {
+      await _controller.toggleSavedPlace(place.id);
+      if (!mounted) return;
+      showBffToast(
+        context,
+        'Removed ${place.name} from saved',
+        icon: Icons.delete_outline,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      showBffToast(
+        context,
+        'Could not remove saved place. Please try again.',
+        icon: Icons.error_outline,
+      );
+    }
   }
 
   @override
@@ -84,6 +114,12 @@ class _SavedScreenState extends State<SavedScreen> {
           final savedMeals = _controller.getSavedMeals();
           final savedPlaces = _controller.getSavedPlaces();
           final nothingSaved = savedMeals.isEmpty && savedPlaces.isEmpty;
+
+          if ((_isInitialLoading || _controller.isLoadingSaved) && nothingSaved) {
+            return const Center(
+              child: CircularProgressIndicator(color: AppColors.primary),
+            );
+          }
 
           if (nothingSaved) {
             return Center(
