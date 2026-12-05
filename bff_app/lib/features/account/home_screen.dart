@@ -28,6 +28,11 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _initLocation();
+    // Loads notifications for the bell dot, after the first frame so the
+    // controller doesn't notify listeners mid-build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _notifications.load();
+    });
   }
 
   /// KB-05: ask once per user, right after their first login. A saved answer
