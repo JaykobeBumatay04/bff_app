@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../../../core/app_state.dart';
 import '../../../data/place.dart';
 import '../models/review.dart';
 import '../services/review_service.dart';
@@ -13,6 +15,8 @@ class ReviewController extends ChangeNotifier {
   String _placeId = 'p1';
   String _placeName = 'Establishment';
   List<Review> _reviews = const [];
+  XFile? _selectedPhoto;
+  Uint8List? _selectedPhotoBytes;
   bool _isLoading = false;
   bool _isSubmitting = false;
   bool _hasLoaded = false;
@@ -23,6 +27,10 @@ class ReviewController extends ChangeNotifier {
   String get placeName => _placeName;
   List<Review> get reviews => List.unmodifiable(_reviews);
   int get reviewCount => _reviews.length;
+
+  XFile? get selectedPhoto => _selectedPhoto;
+  Uint8List? get selectedPhotoBytes => _selectedPhotoBytes;
+  bool get hasSelectedPhoto => _selectedPhoto != null && _selectedPhotoBytes != null;
 
   double get averageRating {
     if (_reviews.isEmpty) return 0;
@@ -39,7 +47,23 @@ class ReviewController extends ChangeNotifier {
   bool get isEmptyReviews =>
       !_isLoading && _hasLoaded && _errorMessage == null && _reviews.isEmpty;
 
-  /// Accepts either a place ID String (team rule) or a place object as fallback.
+  /// Stores the photo picked by the UI screen inside the controller.
+  Future<void> setSelectedPhoto(XFile? file) async {
+    if (file == null) return;
+    final bytes = await file.readAsBytes();
+    _selectedPhoto = file;
+    _selectedPhotoBytes = bytes;
+    _notifySafe();
+  }
+
+  /// Clears the currently selected photo.
+  void clearSelectedPhoto() {
+    if (_selectedPhoto == null && _selectedPhotoBytes == null) return;
+    _selectedPhoto = null;
+    _selectedPhotoBytes = null;
+    _notifySafe();
+  }
+
   Future<void> loadFromRouteArgument(Object? arg) async {
     String id = 'p1';
     String? name;
@@ -50,7 +74,6 @@ class ReviewController extends ChangeNotifier {
       id = arg.name;
       name = arg.name;
     } else if (arg != null) {
-      // Fallback if another screen passes an EstablishmentDetail object.
       try {
         final dynamic obj = arg;
         final dynamic rawId = obj.id;
@@ -63,7 +86,7 @@ class ReviewController extends ChangeNotifier {
     await loadReviews(id, fallbackName: name);
   }
 
-  /// Loads reviews for [establishmentId].
+  /// Loads reviews for [establishmentId]
   Future<void> loadReviews(String establishmentId, {String? fallbackName}) async {
     _placeId = establishmentId.trim().isEmpty ? 'p1' : establishmentId.trim();
     _placeName = _reviewService.resolvePlaceName(_placeId, fallbackName: fallbackName);
@@ -84,11 +107,10 @@ class ReviewController extends ChangeNotifier {
     }
   }
 
-  /// Validates and submits a review. Returns true if saved.
+  /// Validates and submits a review using the logged in user's name & email
   Future<bool> submitReview({
     required int rating,
     required String comment,
-    String? photoUrl,
   }) async {
     if (rating < 1 || rating > 5) {
       _errorMessage = 'Please select a star rating.';
@@ -102,6 +124,11 @@ class ReviewController extends ChangeNotifier {
       return false;
     }
 
+    final currentUser = AppState.instance.currentUser;
+    final rawName = currentUser?.name.trim() ?? '';
+    final userName = rawName.isNotEmpty ? rawName : 'Anonymous';
+    final userEmail = currentUser?.email.trim() ?? '';
+
     _isSubmitting = true;
     _errorMessage = null;
     _notifySafe();
@@ -109,9 +136,11 @@ class ReviewController extends ChangeNotifier {
     try {
       final created = await _reviewService.submitReview(
         establishmentId: _placeId,
+        userName: userName,
+        userEmail: userEmail,
         rating: rating,
         comment: comment,
-        photoUrl: photoUrl,
+        photoBytes: _selectedPhotoBytes,
       );
       _reviews = [created, ..._reviews];
       _hasLoaded = true;

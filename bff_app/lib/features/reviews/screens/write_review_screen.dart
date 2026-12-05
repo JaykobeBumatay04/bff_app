@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -16,14 +17,11 @@ class WriteReviewScreen extends StatefulWidget {
 }
 
 class _WriteReviewScreenState extends State<WriteReviewScreen> {
-  static const _samplePhotoUrl =
-      'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600';
-
   final _controller = ReviewController();
   final _commentController = TextEditingController();
+  final _picker = ImagePicker();
 
   int _rating = 0;
-  String? _photoUrl;
   bool _submitted = false;
   bool _initialized = false;
 
@@ -61,10 +59,43 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
     }
   }
 
-  void _togglePhoto() {
-    setState(() {
-      _photoUrl = _photoUrl == null ? _samplePhotoUrl : null;
-    });
+  Future<void> _pickPhoto(ImageSource source) async {
+    final picked = await _picker.pickImage(
+      source: source,
+      maxWidth: 1080,
+      imageQuality: 70,
+    );
+    if (picked == null || !mounted) return;
+    await _controller.setSelectedPhoto(picked);
+  }
+
+  void _showPhotoOptions() {
+    showBffSheet(
+      context,
+      title: 'Add a photo',
+      child: BffGroup(
+        children: [
+          BffListRow(
+            icon: Icons.camera_alt_outlined,
+            title: 'Take a photo',
+            subtitle: 'Use your camera',
+            onTap: () {
+              Navigator.pop(context);
+              _pickPhoto(ImageSource.camera);
+            },
+          ),
+          BffListRow(
+            icon: Icons.photo_library_outlined,
+            title: 'Choose from gallery',
+            subtitle: 'Pick an existing photo',
+            onTap: () {
+              Navigator.pop(context);
+              _pickPhoto(ImageSource.gallery);
+            },
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _submit() async {
@@ -73,7 +104,6 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
     final ok = await _controller.submitReview(
       rating: _rating,
       comment: _commentController.text,
-      photoUrl: _photoUrl,
     );
 
     if (ok && mounted) {
@@ -168,27 +198,45 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
                   children: [
                     Text('Add a photo (optional)', style: AppText.bodyMedium),
                     const Spacer(),
-                    if (_photoUrl != null)
+                    if (_controller.hasSelectedPhoto) ...[
                       TextButton(
-                        onPressed: _togglePhoto,
+                        onPressed: _showPhotoOptions,
+                        child: Text(
+                          'Change photo',
+                          style: AppText.caption.copyWith(color: AppColors.primary),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _controller.clearSelectedPhoto,
                         child: Text(
                           'Remove',
                           style: AppText.caption.copyWith(color: AppColors.error),
                         ),
                       ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                GestureDetector(
-                  onTap: _togglePhoto,
-                  child: PhotoBox(
-                    width: double.infinity,
-                    height: 150,
-                    imageUrl: _photoUrl,
-                    label: 'Tap to add photo',
-                    radius: AppSpacing.radiusMd,
+                if (_controller.hasSelectedPhoto)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    child: Image.memory(
+                      _controller.selectedPhotoBytes!,
+                      width: double.infinity,
+                      height: 150,
+                      fit: BoxFit.cover,
+                    ),
+                  )
+                else
+                  GestureDetector(
+                    onTap: _showPhotoOptions,
+                    child: PhotoBox(
+                      width: double.infinity,
+                      height: 150,
+                      label: 'Tap to add photo',
+                      radius: AppSpacing.radiusMd,
+                    ),
                   ),
-                ),
                 if (_controller.errorMessage != null) ...[
                   const SizedBox(height: AppSpacing.md),
                   Text(
