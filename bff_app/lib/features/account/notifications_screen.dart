@@ -6,7 +6,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/widgets/widgets.dart';
-import '../../models/app_notification.dart';
+import '../../data/app_notification.dart';
 import '../home/notification_controller.dart';
 
 /// KB-08 Notifications, KB-09 Notifications – Empty.
