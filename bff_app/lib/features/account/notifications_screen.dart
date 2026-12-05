@@ -23,10 +23,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   @override
   void initState() {
     super.initState();
-    // Clears Home's bell dot. After the first frame so Home (still in the
-    // stack) isn't rebuilt while this route is building.
+    // Refreshes the list. After the first frame so Home (still in the stack)
+    // isn't rebuilt while this route is building.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _notifications.markVisited();
+      if (mounted) _notifications.load();
     });
   }
 
@@ -53,6 +53,26 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           listenable: _notifications,
           builder: (context, _) {
             final items = _notifications.items;
+            final error = _notifications.error;
+
+            if (_notifications.isLoading) {
+              return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+            }
+
+            // Keeps showing an earlier list if only a refresh failed.
+            if (error != null && items.isEmpty) {
+              return Center(
+                child: SingleChildScrollView(
+                  child: EmptyState(
+                    icon: Icons.cloud_off_outlined,
+                    title: "Couldn't load notifications",
+                    message: error,
+                    buttonLabel: 'Retry',
+                    onButton: _notifications.load,
+                  ),
+                ),
+              );
+            }
 
             if (items.isEmpty) {
               return const Center(
