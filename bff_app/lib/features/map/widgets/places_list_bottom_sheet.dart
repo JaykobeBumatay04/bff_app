@@ -64,7 +64,7 @@ class PlacesListBottomSheet extends StatelessWidget {
     Navigator.pushNamed(
       context,
       Routes.establishment,
-      arguments: place.establishment,
+      arguments: place.establishment.id,
     );
   }
 

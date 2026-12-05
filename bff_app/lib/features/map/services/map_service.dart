@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../data/sample_meals.dart';
 import '../../../data/supabase_client.dart';
 import '../models/establishment_location_model.dart';
 
@@ -14,18 +15,80 @@ class MapServiceException implements Exception {
   String toString() => 'MapServiceException: $message';
 }
 
-/// Data service for loading establishment coordinates from Supabase.
+/// Data service for loading establishment coordinates from `public.establishments`
+/// with a sample-data fallback when Supabase is unconfigured or unreachable.
 class MapService {
   MapService({this._client});
 
   static final MapService instance = MapService();
 
-  static const String _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
-  static const String _supabaseAnonKey =
-      String.fromEnvironment('SUPABASE_ANON_KEY');
+  static const String _selectColumns =
+      'id, name, type, address, hours, contact, image_url, rating, '
+      'review_count, price_range, lat, lng, is_active';
 
-  static bool get isConfigured =>
-      _supabaseUrl.isNotEmpty && _supabaseAnonKey.isNotEmpty;
+  static const Map<String, ({double lat, double lng})> _sampleCoordinates = {
+    'est_aling_nena': (lat: 14.6076, lng: 120.9870),
+    'est_kuyas_silogan': (lat: 14.6126, lng: 120.9888),
+    'est_tapa_king': (lat: 14.6042, lng: 120.9986),
+  };
+
+  static bool get isConfigured => SupabaseConfig.isConfigured;
+
+  /// Sample establishment locations around Sampaloc / UST used when Supabase
+  /// is unconfigured, offline, or errors out.
+  static List<EstablishmentLocationModel> get fallbackEstablishments {
+    final results = <EstablishmentLocationModel>[];
+    for (final est in sampleEstablishments) {
+      final coords = _sampleCoordinates[est.id];
+      if (coords == null) continue;
+      results.add(
+        EstablishmentLocationModel(
+          id: est.id,
+          name: est.name,
+          type: est.type,
+          address: est.address,
+          hours: est.hours,
+          contact: est.contact,
+          imageUrl: est.imageUrl,
+          rating: est.rating ?? 0.0,
+          reviewCount: est.reviewCount,
+          priceRange: est.priceRange,
+          latitude: coords.lat,
+          longitude: coords.lng,
+          isActive: true,
+        ),
+      );
+    }
+    return List.unmodifiable(results);
+  }
+
+  /// Looks up a fallback establishment by [id] or [name].
+  static EstablishmentLocationModel? findFallback({
+    String? id,
+    String? name,
+  }) {
+    final normalizedId = id?.trim().toLowerCase() ?? '';
+    final normalizedName = name?.trim().toLowerCase() ?? '';
+    final list = fallbackEstablishments;
+
+    if (normalizedId.isNotEmpty) {
+      for (final item in list) {
+        if (item.id.toLowerCase() == normalizedId) {
+          return item;
+        }
+      }
+    }
+
+    if (normalizedName.isNotEmpty) {
+      for (final item in list) {
+        if (item.name.toLowerCase() == normalizedName) {
+          return item;
+        }
+      }
+    }
+
+    return null;
+  }
 
   final SupabaseClient? _client;
 
@@ -48,13 +111,14 @@ class MapService {
     return supabase;
   }
 
-  /// Fetches active establishments that have valid coordinates for map pins.
+  /// Fetches active establishments from `public.establishments` with non-null
+  /// coordinates, falling back to [fallbackEstablishments] on any error.
   Future<List<EstablishmentLocationModel>> fetchEstablishments() async {
-    final client = await _resolveClient();
     try {
+      final client = await _resolveClient();
       final rows = await client
           .from('establishments')
-          .select('id, name, address, image_url, lat, lng')
+          .select(_selectColumns)
           .eq('is_active', true)
           .not('lat', 'is', null)
           .not('lng', 'is', null)
@@ -65,55 +129,78 @@ class MapService {
         final model = EstablishmentLocationModel.tryFromJson(
           Map<String, dynamic>.from(row),
         );
-        if (model != null) {
+        if (model != null && model.isActive) {
           results.add(model);
         }
       }
       return results;
-    } on PostgrestException catch (e) {
-      throw MapServiceException(
-        'Failed to load map establishments: ${e.message}',
-        cause: e,
-      );
-    } catch (e) {
-      if (e is MapServiceException) rethrow;
-      throw MapServiceException(
-        'Unexpected error loading map establishments.',
-        cause: e,
-      );
+    } catch (_) {
+      return fallbackEstablishments;
     }
   }
 
-  /// Fetches a single active establishment location by [id], or `null` if absent.
+  /// Fetches a single active establishment location by [id], falling back to
+  /// [fallbackEstablishments] if Supabase is unavailable or unconfigured.
   Future<EstablishmentLocationModel?> fetchEstablishmentById(String id) async {
     final trimmedId = id.trim();
     if (trimmedId.isEmpty) return null;
 
-    final client = await _resolveClient();
     try {
+      final client = await _resolveClient();
       final row = await client
           .from('establishments')
-          .select('id, name, address, image_url, lat, lng')
+          .select(_selectColumns)
           .eq('id', trimmedId)
           .eq('is_active', true)
+          .not('lat', 'is', null)
+          .not('lng', 'is', null)
           .maybeSingle();
 
-      if (row == null) return null;
-      return EstablishmentLocationModel.tryFromJson(
-        Map<String, dynamic>.from(row),
-      );
-    } on PostgrestException catch (e) {
-      throw MapServiceException(
-        'Failed to load establishment location: ${e.message}',
-        cause: e,
-      );
-    } catch (e) {
-      if (e is MapServiceException) rethrow;
-      throw MapServiceException(
-        'Unexpected error loading establishment location.',
-        cause: e,
-      );
+      if (row != null) {
+        final parsed = EstablishmentLocationModel.tryFromJson(
+          Map<String, dynamic>.from(row),
+        );
+        if (parsed != null && parsed.isActive) {
+          return parsed;
+        }
+      }
+    } catch (_) {
+      // Fall through to sample fallback lookup.
     }
+
+    return findFallback(id: trimmedId, name: trimmedId);
+  }
+
+  /// Resolves an establishment by [id] or [name] via Supabase or fallback data.
+  Future<EstablishmentLocationModel?> findEstablishment({
+    String? id,
+    String? name,
+  }) async {
+    final trimmedId = id?.trim() ?? '';
+    final trimmedName = name?.trim() ?? '';
+    if (trimmedId.isEmpty && trimmedName.isEmpty) return null;
+
+    if (trimmedId.isNotEmpty) {
+      final byId = await fetchEstablishmentById(trimmedId);
+      if (byId != null) return byId;
+    }
+
+    final all = await fetchEstablishments();
+    final lowerId = trimmedId.toLowerCase();
+    final lowerName = trimmedName.toLowerCase();
+
+    if (lowerId.isNotEmpty) {
+      for (final item in all) {
+        if (item.id.toLowerCase() == lowerId) return item;
+      }
+    }
+    if (lowerName.isNotEmpty) {
+      for (final item in all) {
+        if (item.name.toLowerCase() == lowerName) return item;
+      }
+    }
+
+    return findFallback(id: trimmedId, name: trimmedName);
   }
 }
 
