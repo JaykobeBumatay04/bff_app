@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart' as fm;
+import 'package:latlong2/latlong.dart';
 
 import '../../core/routes.dart';
 import '../../core/theme/app_colors.dart';
@@ -644,7 +646,7 @@ class _UpdateInfoScreenState extends State<UpdateInfoScreen> {
   }
 }
 
-/// KE-07 New establishment + KE-08 Validation error state.
+/// KE-07 New establishment + KE-08 Validation error state (with Pin location on map).
 class NewListingScreen extends StatefulWidget {
   const NewListingScreen({super.key});
 
@@ -654,6 +656,7 @@ class NewListingScreen extends StatefulWidget {
 
 class _NewListingScreenState extends State<NewListingScreen> {
   static const _placeTypes = ['Karinderya', 'Food stall', 'Small restaurant', 'Cafe / Drinks'];
+  static const LatLng _ustCenter = LatLng(14.6091, 120.9896);
 
   final _nameCtrl = TextEditingController();
   final _locationCtrl = TextEditingController();
@@ -665,9 +668,11 @@ class _NewListingScreenState extends State<NewListingScreen> {
 
   String _selectedType = _placeTypes.first;
   String? _resubmitId;
+  LatLng? _pinnedLatLng;
 
   String? _nameError;
   String? _locationError;
+  String? _pinError;
   String? _priceError;
   bool _initialized = false;
 
@@ -681,12 +686,19 @@ class _NewListingScreenState extends State<NewListingScreen> {
     if (args is ResubmitArgs) {
       _resubmitId = args.submission.id;
       _nameCtrl.text = args.submission.placeName;
+      double? parsedLat;
+      double? parsedLng;
+
       for (final row in args.submission.rows) {
         final key = row.label.toLowerCase();
         if (key == 'type' && _placeTypes.contains(row.submittedValue)) {
           _selectedType = row.submittedValue;
         } else if (key == 'location' || key == 'address') {
           _locationCtrl.text = row.submittedValue;
+        } else if (key == 'latitude' || key == 'lat') {
+          parsedLat = double.tryParse(row.submittedValue);
+        } else if (key == 'longitude' || key == 'lng') {
+          parsedLng = double.tryParse(row.submittedValue);
         } else if (key == 'hours') {
           _hoursCtrl.text = row.submittedValue;
         } else if (key == 'contact') {
@@ -698,6 +710,10 @@ class _NewListingScreenState extends State<NewListingScreen> {
           if (nums.isNotEmpty) _minPriceCtrl.text = nums.first;
           if (nums.length > 1) _maxPriceCtrl.text = nums[1];
         }
+      }
+
+      if (parsedLat != null && parsedLng != null) {
+        _pinnedLatLng = LatLng(parsedLat, parsedLng);
       }
     }
   }
@@ -714,6 +730,22 @@ class _NewListingScreenState extends State<NewListingScreen> {
     super.dispose();
   }
 
+  Future<void> _openPinPicker() async {
+    FocusScope.of(context).unfocus();
+    final picked = await Navigator.of(context).push<LatLng>(
+      MaterialPageRoute(
+        builder: (_) => _PinLocationMapScreen(
+          initialCenter: _pinnedLatLng ?? _ustCenter,
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _pinnedLatLng = picked;
+      _pinError = null;
+    });
+  }
+
   void _continueToReview() {
     FocusScope.of(context).unfocus();
 
@@ -721,22 +753,26 @@ class _NewListingScreenState extends State<NewListingScreen> {
     final location = _locationCtrl.text.trim();
     final minPrice = int.tryParse(_minPriceCtrl.text.trim());
     final maxPrice = int.tryParse(_maxPriceCtrl.text.trim());
+    final pin = _pinnedLatLng;
 
     String? nameErr;
     String? locErr;
+    String? pinErr;
     String? priceErr;
 
     if (name.isEmpty) nameErr = 'Please enter the establishment name';
     if (location.isEmpty) locErr = 'Please enter the street or landmark near UST';
+    if (pin == null) pinErr = 'Please pin the establishment location on the map';
 
     if (minPrice == null || maxPrice == null || minPrice <= 0 || maxPrice < minPrice) {
       priceErr = 'Enter a valid min and max price (e.g. 35 to 95)';
     }
 
-    if (nameErr != null || locErr != null || priceErr != null) {
+    if (nameErr != null || locErr != null || pinErr != null || priceErr != null) {
       setState(() {
         _nameError = nameErr;
         _locationError = locErr;
+        _pinError = pinErr;
         _priceError = priceErr;
       });
       return;
@@ -746,6 +782,14 @@ class _NewListingScreenState extends State<NewListingScreen> {
       ContributionPayloadRow(label: 'Name', submittedValue: name),
       ContributionPayloadRow(label: 'Type', submittedValue: _selectedType),
       ContributionPayloadRow(label: 'Location', submittedValue: location),
+      ContributionPayloadRow(
+        label: 'Latitude',
+        submittedValue: pin!.latitude.toStringAsFixed(6),
+      ),
+      ContributionPayloadRow(
+        label: 'Longitude',
+        submittedValue: pin.longitude.toStringAsFixed(6),
+      ),
       ContributionPayloadRow(label: 'Price range', submittedValue: '₱$minPrice–₱$maxPrice'),
       if (_hoursCtrl.text.trim().isNotEmpty)
         ContributionPayloadRow(label: 'Hours', submittedValue: _hoursCtrl.text.trim()),
@@ -769,6 +813,8 @@ class _NewListingScreenState extends State<NewListingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pin = _pinnedLatLng;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
@@ -779,7 +825,7 @@ class _NewListingScreenState extends State<NewListingScreen> {
           children: [
             BffInput(
               label: 'Establishment name *',
-              hint: "e.g. Lutong Bahay ni Lola",
+              hint: 'e.g. Lutong Bahay ni Lola',
               controller: _nameCtrl,
               errorText: _nameError,
               onChanged: (_) {
@@ -815,6 +861,63 @@ class _NewListingScreenState extends State<NewListingScreen> {
                 if (_locationError != null) setState(() => _locationError = null);
               },
             ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'Map pin *',
+              style: AppText.caption.copyWith(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 6),
+            BffCard(
+              onTap: _openPinPicker,
+              borderColor: _pinError != null ? AppColors.error : AppColors.border,
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryLight,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.place_outlined,
+                      size: 20,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          pin == null ? 'Pin location on map' : 'Location pinned',
+                          style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          pin == null
+                              ? 'Tap to drop a pin near UST so it appears on Map'
+                              : '${pin.latitude.toStringAsFixed(5)}, ${pin.longitude.toStringAsFixed(5)} (Tap to adjust)',
+                          style: AppText.caption.copyWith(
+                            color: pin == null ? AppColors.textMuted : AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right, size: 20, color: AppColors.textMuted),
+                ],
+              ),
+            ),
+            if (_pinError != null) ...[
+              const SizedBox(height: 6),
+              BffErrorText(_pinError!),
+            ],
             const SizedBox(height: AppSpacing.md),
             Row(
               children: [
@@ -870,6 +973,128 @@ class _NewListingScreenState extends State<NewListingScreen> {
             ),
             const SizedBox(height: AppSpacing.xl),
             BffButton(label: 'Continue', onPressed: _continueToReview),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Interactive map pin picker using Bryan's flutter_map + OpenStreetMap setup.
+class _PinLocationMapScreen extends StatefulWidget {
+  const _PinLocationMapScreen({required this.initialCenter});
+
+  final LatLng initialCenter;
+
+  @override
+  State<_PinLocationMapScreen> createState() => _PinLocationMapScreenState();
+}
+
+class _PinLocationMapScreenState extends State<_PinLocationMapScreen> {
+  final fm.MapController _mapController = fm.MapController();
+  late LatLng _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = widget.initialCenter;
+  }
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: AppColors.screen,
+        appBar: const BffAppBar(title: 'Pin location'),
+        body: Stack(
+          children: [
+            fm.FlutterMap(
+              mapController: _mapController,
+              options: fm.MapOptions(
+                initialCenter: _selected,
+                initialZoom: 16.5,
+                onTap: (_, point) => setState(() => _selected = point),
+              ),
+              children: [
+                fm.TileLayer(
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  userAgentPackageName: 'com.bff.app',
+                ),
+                fm.MarkerLayer(
+                  markers: [
+                    fm.Marker(
+                      point: _selected,
+                      width: 44,
+                      height: 44,
+                      alignment: Alignment.topCenter,
+                      child: const Icon(
+                        Icons.location_pin,
+                        size: 44,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            Positioned(
+              left: AppSpacing.screenPadding,
+              right: AppSpacing.screenPadding,
+              top: AppSpacing.md,
+              child: BffCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.touch_app_outlined, size: 18, color: AppColors.primary),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        'Tap anywhere on the map to move the pin.',
+                        style: AppText.caption.copyWith(color: AppColors.textPrimary),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Positioned(
+              left: AppSpacing.screenPadding,
+              right: AppSpacing.screenPadding,
+              bottom: AppSpacing.xl,
+              child: BffCard(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Selected coordinates',
+                      style: AppText.caption.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${_selected.latitude.toStringAsFixed(6)}, ${_selected.longitude.toStringAsFixed(6)}',
+                      style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    BffButton(
+                      label: 'Confirm location',
+                      onPressed: () => Navigator.pop(context, _selected),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),
