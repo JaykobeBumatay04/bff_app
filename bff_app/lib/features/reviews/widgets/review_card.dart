@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/app_state.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_text.dart';
 import '../../../core/widgets/widgets.dart';
 import '../models/review.dart';
 
+/// Card showing a single user review
 class ReviewCard extends StatelessWidget {
   const ReviewCard({super.key, required this.review});
 
@@ -22,6 +24,10 @@ class ReviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final currentEmail = AppState.instance.currentUser?.email.trim() ?? '';
+    final isMine = currentEmail.isNotEmpty && review.userEmail == currentEmail;
+    final displayName = isMine ? '${review.userName} (You)' : review.userName;
+
     return BffCard(
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
@@ -30,7 +36,7 @@ class ReviewCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(review.authorName, style: AppText.bodyMedium),
+                child: Text(displayName, style: AppText.bodyMedium),
               ),
               Text(
                 _timeAgo(review.createdAt),
@@ -42,7 +48,18 @@ class ReviewCard extends StatelessWidget {
           StarRating(rating: review.rating.toDouble(), size: 15),
           const SizedBox(height: AppSpacing.sm),
           Text(review.comment, style: AppText.body),
-          if (review.hasPhoto) ...[
+          if (review.hasLocalPhoto) ...[
+            const SizedBox(height: AppSpacing.md),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+              child: Image.memory(
+                review.photoBytes!,
+                width: double.infinity,
+                height: 150,
+                fit: BoxFit.cover,
+              ),
+            ),
+          ] else if (review.hasNetworkPhoto) ...[
             const SizedBox(height: AppSpacing.md),
             PhotoBox(
               width: double.infinity,

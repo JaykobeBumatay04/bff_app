@@ -1,7 +1,9 @@
+import 'dart:typed_data';
+
 import '../../../data/sample_data.dart';
 import '../models/review.dart';
 
-/// Error thrown when [ReviewService] fails to load or save reviews.
+/// Error thrown when [ReviewService] fails to load or save reviews
 class ReviewServiceException implements Exception {
   const ReviewServiceException(this.message);
 
@@ -11,8 +13,6 @@ class ReviewServiceException implements Exception {
   String toString() => 'ReviewServiceException: $message';
 }
 
-/// Temporary local service for ratings & reviews.
-/// Replace the methods below with Supabase queries once backend is wired.
 class ReviewService {
   ReviewService();
 
@@ -38,7 +38,8 @@ class ReviewService {
         id: 'r1',
         establishmentId: 'p1',
         userId: 'u1',
-        authorName: 'Ana M.',
+        userName: 'Ana M.',
+        userEmail: 'ana@ust.edu.ph',
         rating: 5,
         comment: 'Sulit yung ulam for students and generous yung rice serving. Mabait din si ate.',
         photoUrl: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600',
@@ -48,7 +49,8 @@ class ReviewService {
         id: 'r2',
         establishmentId: 'p1',
         userId: 'u2',
-        authorName: 'Miguel R.',
+        userName: 'Miguel R.',
+        userEmail: 'miguel@ust.edu.ph',
         rating: 4,
         comment: 'Mabilis yung service kahit lunch rush. Medyo puno lang around 12 PM.',
         createdAt: now.subtract(const Duration(days: 2)),
@@ -60,17 +62,17 @@ class ReviewService {
         id: 'r3',
         establishmentId: 'p2',
         userId: 'u3',
-        authorName: 'Bea C.',
+        userName: 'Bea C.',
+        userEmail: 'bea@ust.edu.ph',
         rating: 5,
         comment: 'Crispy tapsilog and super budget-friendly after late classes.',
         createdAt: now.subtract(const Duration(days: 1)),
       ),
     ];
 
-    // 'p3' (Tapa King Express) intentionally has no reviews to show CO-07 empty state.
   }
 
-  /// Resolves a display name for an establishment ID.
+  /// Resolves a display name for an establishment ID
   String resolvePlaceName(String establishmentId, {String? fallbackName}) {
     if (fallbackName != null && fallbackName.trim().isNotEmpty) {
       return fallbackName.trim();
@@ -90,7 +92,7 @@ class ReviewService {
     return sampleNearbyPlaces.isNotEmpty ? sampleNearbyPlaces.first.name : 'Establishment';
   }
 
-  /// Fetches reviews for [establishmentId], newest first.
+  /// Fetches reviews, newest first.
   Future<List<Review>> fetchReviews(String establishmentId) async {
     _ensureSeeded();
     final key = establishmentId.trim();
@@ -101,13 +103,15 @@ class ReviewService {
     return list;
   }
 
-  /// Adds a new review locally and returns the saved [Review].
+  /// Adds a new review locally and returns the saved [Review]
   Future<Review> submitReview({
     required String establishmentId,
+    required String userName,
+    required String userEmail,
     required int rating,
     required String comment,
     String? photoUrl,
-    String authorName = 'You',
+    Uint8List? photoBytes,
   }) async {
     _ensureSeeded();
     final key = establishmentId.trim();
@@ -119,11 +123,13 @@ class ReviewService {
     final review = Review(
       id: 'r-${DateTime.now().millisecondsSinceEpoch}',
       establishmentId: key,
-      userId: 'local-user',
-      authorName: authorName,
+      userId: userEmail.isNotEmpty ? userEmail : 'local-user',
+      userName: userName,
+      userEmail: userEmail,
       rating: rating.clamp(1, 5),
       comment: comment.trim(),
       photoUrl: (cleanedPhoto != null && cleanedPhoto.isNotEmpty) ? cleanedPhoto : null,
+      photoBytes: photoBytes,
       createdAt: DateTime.now(),
     );
 
