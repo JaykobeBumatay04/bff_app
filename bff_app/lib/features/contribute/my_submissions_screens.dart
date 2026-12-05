@@ -347,7 +347,7 @@ class SubmissionDetailScreen extends StatelessWidget {
                 onPressed: () => Navigator.pushNamed(
                   context,
                   Routes.establishment,
-                  arguments: Establishment(
+                  arguments: Place(
                     name: sub.placeName,
                     type: 'Karinderya',
                     distance: 'Near campus',
