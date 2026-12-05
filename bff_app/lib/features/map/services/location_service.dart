@@ -169,20 +169,28 @@ class LocationService {
   }
 
   /// Checks current location permission status.
-  Future<LocationPermissionStatus> checkPermission() {
-    return _provider.checkPermission();
+  Future<LocationPermissionStatus> checkPermission() async {
+    final status = await _provider.checkPermission();
+    if (!identical(_provider, _defaultProvider)) {
+      _syncAppStatePermission(status);
+    }
+    return status;
   }
 
   /// Requests location permission from the active provider.
   Future<LocationPermissionStatus> requestPermission() async {
     final status = await _provider.requestPermission();
+    _syncAppStatePermission(status);
+    return status;
+  }
+
+  void _syncAppStatePermission(LocationPermissionStatus status) {
     if (status == LocationPermissionStatus.granted) {
       _appState.setLocationAllowed(_appState.userKey, true);
     } else if (status == LocationPermissionStatus.denied ||
         status == LocationPermissionStatus.deniedForever) {
       _appState.setLocationAllowed(_appState.userKey, false);
     }
-    return status;
   }
 
   /// Checks whether device hardware GPS / location services are turned on.

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/app_state.dart';
@@ -7,8 +9,11 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/sample_data.dart';
+import '../../data/supabase_client.dart';
+import '../map/services/location_service.dart';
 import 'search_controller.dart';
 import 'search_models.dart';
+import 'search_service.dart';
 
 /// RJ-01 Craving active, RJ-02 Budget active, RJ-03 Budget error,
 /// RJ-04 Empty search with location off.
@@ -42,6 +47,9 @@ class _SearchScreenState extends State<SearchScreen> {
     super.initState();
     _cravingController.addListener(_onInputChanged);
     _budgetController.addListener(_onInputChanged);
+    if (SearchService.isConfigured || isSupabaseInitialized) {
+      unawaited(_controller.refreshCatalog());
+    }
   }
 
   @override
@@ -108,6 +116,12 @@ class _SearchScreenState extends State<SearchScreen> {
     if (!mounted) return;
     if (allowed == true) {
       _appState.setLocationAllowed(_appState.userKey, true);
+      try {
+        await LocationService.instance.requestPermission();
+      } catch (_) {
+        // Ignore if native location provider is unavailable in tests.
+      }
+      if (!mounted) return;
       setState(() => _showLocationOffBanner = false);
       showBffToast(context, 'Location turned on');
     }

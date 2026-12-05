@@ -182,6 +182,20 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     if (args is NearbyEstablishment) {
       return _buildTargetFromModel(args.establishment);
     }
+    if (args is EstablishmentDetail &&
+        args.latitude != null &&
+        args.longitude != null &&
+        args.latitude!.isFinite &&
+        args.longitude!.isFinite) {
+      return _DirectionsTarget(
+        latitude: args.latitude!,
+        longitude: args.longitude!,
+        name: args.name.trim().isEmpty
+            ? 'Selected destination'
+            : args.name.trim(),
+        address: args.address.trim(),
+      );
+    }
     if (args is Map) {
       final map = Map<String, dynamic>.from(args);
       final lat = _toDouble(map['lat'] ?? map['latitude']);

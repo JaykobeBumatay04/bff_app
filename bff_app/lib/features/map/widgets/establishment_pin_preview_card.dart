@@ -56,7 +56,7 @@ class EstablishmentPinPreviewCard extends StatelessWidget {
     Navigator.pushNamed(
       context,
       Routes.establishment,
-      arguments: item.establishment.id,
+      arguments: item,
     );
   }
 

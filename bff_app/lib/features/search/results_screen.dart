@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/routes.dart';
@@ -7,8 +9,10 @@ import '../../core/theme/app_text.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/sample_data.dart';
 import '../../data/sample_meals.dart';
+import '../../data/supabase_client.dart';
 import 'search_controller.dart';
 import 'search_models.dart';
+import 'search_service.dart';
 
 /// RJ-05 Search results, RJ-06 Smart filters (bottom sheet), RJ-08 No meals found.
 class ResultsScreen extends StatefulWidget {
@@ -21,6 +25,19 @@ class ResultsScreen extends StatefulWidget {
 class _ResultsScreenState extends State<ResultsScreen> {
   final _controller = BffSearchController();
   SearchFilters _filters = SearchFilters.empty;
+
+  @override
+  void initState() {
+    super.initState();
+    if (SearchService.isConfigured || isSupabaseInitialized) {
+      unawaited(_refreshCatalog());
+    }
+  }
+
+  Future<void> _refreshCatalog() async {
+    await _controller.refreshCatalog();
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
@@ -137,7 +154,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                         placeName: meal.placeName,
                         price: meal.price,
                         rating: meal.rating,
-                        distance: meal.distanceLabel,
+                        distance: meal.distanceLabel.isEmpty ? null : meal.distanceLabel,
                         imageUrl: meal.imageUrl,
                         onTap: () => Navigator.pushNamed(
                           context,

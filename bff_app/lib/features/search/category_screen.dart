@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/routes.dart';
@@ -5,7 +7,9 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/widgets/widgets.dart';
+import '../../data/supabase_client.dart';
 import 'search_controller.dart';
+import 'search_service.dart';
 
 /// RJ-07 Category results (opened from Home when location is off).
 class CategoryScreen extends StatefulWidget {
@@ -17,6 +21,19 @@ class CategoryScreen extends StatefulWidget {
 
 class _CategoryScreenState extends State<CategoryScreen> {
   final _controller = BffSearchController();
+
+  @override
+  void initState() {
+    super.initState();
+    if (SearchService.isConfigured || isSupabaseInitialized) {
+      unawaited(_refreshCatalog());
+    }
+  }
+
+  Future<void> _refreshCatalog() async {
+    await _controller.refreshCatalog();
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
@@ -77,7 +94,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
                         placeName: meal.placeName,
                         price: meal.price,
                         rating: meal.rating,
-                        distance: meal.distanceLabel,
+                        distance: meal.distanceLabel.isEmpty ? null : meal.distanceLabel,
                         imageUrl: meal.imageUrl,
                         onTap: () => Navigator.pushNamed(
                           context,
