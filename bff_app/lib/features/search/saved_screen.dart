@@ -193,7 +193,7 @@ class _SavedScreenState extends State<SavedScreen> {
           onTap: () => Navigator.pushNamed(
             context,
             Routes.establishment,
-            arguments: place,
+            arguments: place.id,
           ),
           trailing: IconButton(
             icon: const Icon(Icons.delete_outline, color: AppColors.textMuted),

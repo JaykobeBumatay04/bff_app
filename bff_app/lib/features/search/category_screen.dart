@@ -82,7 +82,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
                         onTap: () => Navigator.pushNamed(
                           context,
                           Routes.establishment,
-                          arguments: meal,
+                          arguments: meal.placeId,
                         ),
                       );
                     },

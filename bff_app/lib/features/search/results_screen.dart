@@ -142,7 +142,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                         onTap: () => Navigator.pushNamed(
                           context,
                           Routes.establishment,
-                          arguments: meal,
+                          arguments: meal.placeId,
                         ),
                       );
                     },

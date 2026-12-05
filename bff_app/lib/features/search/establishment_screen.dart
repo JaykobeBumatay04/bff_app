@@ -47,6 +47,25 @@ class _EstablishmentScreenState extends State<EstablishmentScreen> {
   Widget build(BuildContext context) {
     final arg = ModalRoute.of(context)?.settings.arguments;
     final place = _controller.resolveEstablishment(arg);
+
+    if (place == null) {
+      return Scaffold(
+        backgroundColor: AppColors.screen,
+        appBar: const BffAppBar(title: 'Place not found'),
+        body: Center(
+          child: EmptyState(
+            icon: Icons.storefront_outlined,
+            title: 'Place not found',
+            message: 'We couldn’t find details for this establishment.',
+            buttonLabel: 'Go back',
+            onButton: () => Navigator.canPop(context)
+                ? Navigator.pop(context)
+                : Navigator.pushReplacementNamed(context, Routes.home),
+          ),
+        ),
+      );
+    }
+
     final menu = _controller.menuForPlace(place.id);
 
     return ListenableBuilder(
@@ -109,7 +128,7 @@ class _EstablishmentScreenState extends State<EstablishmentScreen> {
                       onPressed: () => Navigator.pushNamed(
                         context,
                         Routes.directions,
-                        arguments: place,
+                        arguments: place.id,
                       ),
                     ),
                   ),
@@ -154,12 +173,12 @@ class _EstablishmentScreenState extends State<EstablishmentScreen> {
                     icon: Icons.star_outline_rounded,
                     title: 'Ratings & reviews',
                     subtitle: (place.reviewCount == 0 || place.rating == null)
-                      ? 'Be the first to leave a review'
-                      : '${place.rating!.toStringAsFixed(1)} average · ${place.reviewCount} reviews',
+                        ? 'Be the first to leave a review'
+                        : '${place.rating!.toStringAsFixed(1)} average · ${place.reviewCount} reviews',
                     onTap: () => Navigator.pushNamed(
                       context,
                       Routes.reviews,
-                      arguments: place,
+                      arguments: place.id,
                     ),
                   ),
                   BffListRow(
@@ -169,7 +188,7 @@ class _EstablishmentScreenState extends State<EstablishmentScreen> {
                     onTap: () => Navigator.pushNamed(
                       context,
                       Routes.updateType,
-                      arguments: place,
+                      arguments: place.id,
                     ),
                   ),
                 ],
