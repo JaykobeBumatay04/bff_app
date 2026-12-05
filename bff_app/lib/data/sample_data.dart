@@ -2,13 +2,13 @@
 // screens only read from the values below.
 
 import '../core/widgets/status_badge.dart' show SubmissionStatus;
-import 'app_notification.dart';
-import 'place.dart';
+import '../models/app_notification.dart';
+import '../models/establishment.dart';
 
 // Re-exported so existing `import 'sample_data.dart'` lines keep seeing the
 // model classes.
-export 'app_notification.dart';
-export 'place.dart';
+export '../models/app_notification.dart';
+export '../models/establishment.dart';
 
 /// Shown under the greeting when location is allowed.
 const String sampleCurrentArea = 'Sampaloc, Manila';
@@ -51,10 +51,10 @@ const Map<String, List<AppNotification>> sampleNotifications = {
 };
 
 /// Home "Nearby places" (within 2 km).
-const List<Place> sampleNearbyPlaces = [
-  Place(name: "Aling Nena's Karinderya", type: 'Karinderya', distance: '350 m', rating: 4.5, priceRange: '₱20–₱89'),
-  Place(name: "Kuya's Silogan", type: 'Food stall', distance: '500 m', rating: 4.8, priceRange: '₱25–₱85'),
-  Place(name: 'Tapa King Express', type: 'Small restaurant', distance: '1.2 km', rating: 4.1, priceRange: '₱65–₱99'),
+final List<Establishment> sampleNearbyPlaces = [
+  Establishment(name: "Aling Nena's Karinderya", type: 'Karinderya', distance: '350 m', rating: 4.5, priceRange: '₱20–₱89'),
+  Establishment(name: "Kuya's Silogan", type: 'Food stall', distance: '500 m', rating: 4.8, priceRange: '₱25–₱85'),
+  Establishment(name: 'Tapa King Express', type: 'Small restaurant', distance: '1.2 km', rating: 4.1, priceRange: '₱65–₱99'),
 ];
 
 /// Home "Browse by category" tiles, in display order.

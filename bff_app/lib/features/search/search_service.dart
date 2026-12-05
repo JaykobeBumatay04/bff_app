@@ -102,8 +102,29 @@ class SearchService {
       return _findByIdOrName(getAllEstablishments(), id: arg, name: arg);
     }
 
+<<<<<<< Updated upstream
     if (arg is Place) {
       return _findByIdOrName(getAllEstablishments(), name: arg.name);
+=======
+    if (arg is Establishment) {
+      return sampleEstablishments.firstWhere(
+        (e) => e.name.toLowerCase() == arg.name.toLowerCase(),
+        orElse: () => EstablishmentDetail(
+          id: 'est_${arg.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}',
+          name: arg.name,
+          type: arg.type,
+          address: 'Sampaloc, Manila',
+          hours: '7:00 AM – 9:00 PM',
+          contact: 'Not listed',
+          distanceMeters: 500,
+          distanceLabel: arg.distance,
+          rating: arg.rating,
+          reviewCount: 0,
+          priceRange: arg.priceRange,
+          imageUrl: arg.imageUrl,
+        ),
+      );
+>>>>>>> Stashed changes
     }
 
     if (arg is Meal) {

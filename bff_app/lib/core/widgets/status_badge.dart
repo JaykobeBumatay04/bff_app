@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../utils/enums.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 
-enum SubmissionStatus { pending, approved, changesRequested, rejected }
+export '../../utils/enums.dart' show SubmissionStatus;
 
 /// Colored status pill used in My submissions and the admin screens.
 class StatusBadge extends StatelessWidget {
