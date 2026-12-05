@@ -1,11 +1,11 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/routes.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/widgets/widgets.dart';
 
@@ -17,21 +17,45 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> {
+class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
   static const _delay = Duration(milliseconds: 1600);
+
+  // Intro timing, in ms from the start of the splash.
+  static const _cardInMs = 600;
+  static const _taglineInMs = 400;
 
   Timer? _timer;
   bool _leaving = false;
+
+  /// Runs for the whole splash; drives the intro and the progress bar.
+  late final AnimationController _controller;
+  late final Animation<double> _cardFade;
+  late final Animation<double> _cardScale;
+  late final Animation<double> _taglineFade;
 
   @override
   void initState() {
     super.initState();
     _timer = Timer(_delay, _goToLogin);
+
+    final total = _delay.inMilliseconds;
+    _controller = AnimationController(vsync: this, duration: _delay)..forward();
+
+    final cardInterval = Interval(0, _cardInMs / total, curve: Curves.easeOutCubic);
+    _cardFade = CurvedAnimation(parent: _controller, curve: cardInterval);
+    _cardScale = Tween<double>(begin: 0.9, end: 1).animate(
+      CurvedAnimation(parent: _controller, curve: cardInterval),
+    );
+    _taglineFade = CurvedAnimation(
+      parent: _controller,
+      curve: Interval(_cardInMs / total, (_cardInMs + _taglineInMs) / total, curve: Curves.easeOut),
+    );
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _controller.dispose();
     super.dispose();
   }
 
@@ -44,37 +68,68 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
+    const white = AppColors.textOnPrimary;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
       child: Scaffold(
         backgroundColor: AppColors.primary,
         body: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _goToLogin,
           child: Stack(
+            fit: StackFit.expand,
             children: [
-              const Positioned.fill(child: _SplashBackground()),
+              Image.asset('assets/images/splash_bg_glass.jpg', fit: BoxFit.cover),
               Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const BffLogo(mark: true, size: 168),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'BFF',
-                      style: AppText.h1.copyWith(
-                        fontSize: 44,
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
-                        color: AppColors.textOnPrimary,
+                    FadeTransition(
+                      opacity: _cardFade,
+                      child: ScaleTransition(scale: _cardScale, child: const _GlassCard()),
+                    ),
+                    const SizedBox(height: 32),
+                    FadeTransition(
+                      opacity: _taglineFade,
+                      child: Text(
+                        'Eat Big, Spend Small',
+                        style: AppText.body.copyWith(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          height: 1.4,
+                          color: white,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Eat Big, Spend Small',
-                      style: AppText.body.copyWith(fontSize: 16, color: AppColors.textOnPrimary),
-                    ),
                   ],
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 44),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _ProgressBar(progress: _controller),
+                        const SizedBox(height: 28),
+                        Text(
+                          'BUDGET FRIENDLY FOOD',
+                          style: AppText.caption.copyWith(
+                            fontSize: 10,
+                            height: 1.4,
+                            letterSpacing: 3,
+                            color: white.withValues(alpha: 0.75),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -85,68 +140,88 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 }
 
-/// Soft lighter circles and faint food icons. Positions come from the
-/// 360×800 mockup and scale with the screen.
-class _SplashBackground extends StatelessWidget {
-  const _SplashBackground();
+/// Frosted-glass tile holding the logo mark and "BFF".
+class _GlassCard extends StatelessWidget {
+  const _GlassCard();
 
-  static const double _designW = 360;
-  static const double _designH = 800;
-
-  // (center x, center y, radius) in mockup dp.
-  static const _circles = <(double, double, double)>[
-    (340, 60, 150),
-    (50, 140, 20),
-    (285, 675, 35),
-    (30, 740, 180),
-  ];
-
-  // (icon, center x, center y, size) in mockup dp.
-  static const _icons = <(IconData, double, double, double)>[
-    (Icons.restaurant, 52, 85, 26),
-    (Icons.bookmark_border, 171, 106, 22),
-    (Icons.schedule, 241, 160, 20),
-    (Icons.star_border, 75, 260, 20),
-    (Icons.place_outlined, 314, 263, 24),
-    (Icons.search, 62, 481, 20),
-    (Icons.account_balance_wallet_outlined, 300, 535, 24),
-    (Icons.star_border, 219, 569, 16),
-    (Icons.place_outlined, 131, 710, 20),
-    (Icons.restaurant, 311, 712, 24),
-  ];
+  static const _radius = BorderRadius.all(Radius.circular(32));
 
   @override
   Widget build(BuildContext context) {
-    final circleColor = AppColors.textOnPrimary.withValues(alpha: 0.14);
-    final iconColor = AppColors.textOnPrimary.withValues(alpha: 0.35);
+    const white = AppColors.textOnPrimary;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final sx = constraints.maxWidth / _designW;
-        final sy = constraints.maxHeight / _designH;
-
-        return Stack(
-          clipBehavior: Clip.hardEdge,
-          children: [
-            for (final (x, y, r) in _circles)
-              Positioned(
-                left: x * sx - r * sx,
-                top: y * sy - r * sx,
-                width: r * 2 * sx,
-                height: r * 2 * sx,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(color: circleColor, shape: BoxShape.circle),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: _radius,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: 40,
+            offset: const Offset(0, 16),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: _radius,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: Container(
+            width: 188,
+            padding: const EdgeInsets.fromLTRB(16, 28, 16, 24),
+            decoration: BoxDecoration(
+              color: white.withValues(alpha: 0.16),
+              borderRadius: _radius,
+              border: Border.all(color: white.withValues(alpha: 0.35)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const BffLogo(mark: true, size: 92),
+                Text(
+                  'BFF',
+                  style: AppText.h1.copyWith(
+                    fontSize: 38,
+                    fontWeight: FontWeight.w700,
+                    height: 1.2,
+                    letterSpacing: 2,
+                    color: white,
+                  ),
                 ),
-              ),
-            for (final (icon, x, y, size) in _icons)
-              Positioned(
-                left: x * sx - size / 2,
-                top: y * sy - size / 2,
-                child: Icon(icon, size: size, color: iconColor),
-              ),
-          ],
-        );
-      },
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 64×4 pill that fills from left to right as [progress] goes 0 → 1.
+class _ProgressBar extends StatelessWidget {
+  const _ProgressBar({required this.progress});
+
+  final Animation<double> progress;
+
+  @override
+  Widget build(BuildContext context) {
+    const white = AppColors.textOnPrimary;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(2),
+      child: Container(
+        width: 64,
+        height: 4,
+        color: white.withValues(alpha: 0.3),
+        alignment: Alignment.centerLeft,
+        child: AnimatedBuilder(
+          animation: progress,
+          builder: (context, _) => FractionallySizedBox(
+            widthFactor: progress.value,
+            heightFactor: 1,
+            child: const ColoredBox(color: white),
+          ),
+        ),
+      ),
     );
   }
 }
