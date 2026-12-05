@@ -7,6 +7,7 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/widgets/widgets.dart';
 import '../home/home_controller.dart';
+import '../home/nearby_places_controller.dart';
 import '../home/notification_controller.dart';
 
 /// KB-05 Location permission, KB-06 Home (location on), KB-07 Home (location off).
@@ -20,6 +21,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _home = HomeController.instance;
   final _notifications = NotificationController.instance;
+  final _nearbyPlaces = NearbyPlacesController();
   bool _dialogOpen = false;
 
   @override
@@ -30,7 +32,21 @@ class _HomeScreenState extends State<HomeScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _askLocation();
       });
+    } else {
+      _loadNearbyIfAllowed();
     }
+  }
+
+  @override
+  void dispose() {
+    _nearbyPlaces.dispose();
+    super.dispose();
+  }
+
+  /// Starts loading nearby places once the user has allowed location, so the
+  /// OS permission prompt never appears on top of the KB-05 dialog.
+  void _loadNearbyIfAllowed() {
+    if (!_home.needsLocationPrompt && _home.locationOn) _nearbyPlaces.load();
   }
 
   Future<void> _askLocation() async {
@@ -47,6 +63,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _dialogOpen = false;
     if (!mounted) return;
     _home.answerLocation(allowed);
+    _loadNearbyIfAllowed();
   }
 
   void _onTabTap(BffTab tab) {
@@ -69,7 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
         body: SafeArea(
           bottom: false,
           child: ListenableBuilder(
-            listenable: Listenable.merge([_home, _notifications]),
+            listenable: Listenable.merge([_home, _notifications, _nearbyPlaces]),
             builder: (context, _) {
               final locationOn = _home.locationOn;
               return ListView(
@@ -123,20 +140,43 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       const SizedBox(height: AppSpacing.lg),
-      for (final place in _home.nearbyPlaces) ...[
-        PlaceCard(
-          name: place.name,
-          type: place.type,
-          distance: place.distance,
-          rating: place.rating,
-          priceRange: place.priceRange,
-          imageUrl: place.imageUrl,
-          onTap: () => Navigator.pushNamed(context, Routes.establishment, arguments: place),
-        ),
-        const SizedBox(height: AppSpacing.md),
-      ],
+      if (_nearbyPlaces.isLoading)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+          child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+        )
+      else if (_nearbyPlaces.nearby.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+          child: Text(
+            'No places within 2 km of you yet.',
+            textAlign: TextAlign.center,
+            style: AppText.body.copyWith(color: AppColors.textMuted),
+          ),
+        )
+      else
+        for (final item in _nearbyPlaces.nearby) ...[
+          PlaceCard(
+            name: item.establishment.name,
+            type: item.establishment.type,
+            distance: item.formattedDistance,
+            rating: _ratingOf(item.establishment.rating, item.establishment.reviewCount),
+            priceRange: item.establishment.priceRange.isEmpty ? null : item.establishment.priceRange,
+            imageUrl: item.establishment.imageUrl,
+            onTap: () => Navigator.pushNamed(
+              context,
+              Routes.establishment,
+              arguments: item.establishment.id,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
     ];
   }
+
+  /// Unreviewed places come back with rating 0; show no stars rather than 0.
+  static double? _ratingOf(double rating, int reviewCount) =>
+      rating > 0 && reviewCount > 0 ? rating : null;
 
   /// KB-07
   List<Widget> _locationOff(BuildContext context) {

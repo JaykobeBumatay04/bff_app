@@ -44,8 +44,8 @@ class HomeController extends ChangeNotifier {
 
   String get currentArea => sampleCurrentArea;
 
-  /// "Nearby places" (within 2 km).
-  List<Place> get nearbyPlaces => sampleNearbyPlaces;
+  // "Nearby places" (within 2 km) live in NearbyPlacesController, which uses
+  // the Map's data and location source.
 
   /// "Browse by category" tiles, in display order.
   List<String> get categories => sampleCategories;
