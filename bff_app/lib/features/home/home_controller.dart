@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/sample_data.dart';
 import '../account/auth_controller.dart';
@@ -7,16 +8,22 @@ import '../account/auth_controller.dart';
 /// (KB-05, KB-06, KB-07).
 ///
 /// One shared instance, so location answers survive moving between screens.
-/// Answers are kept per user (keyed by email) for the app session.
-/// Swap for shared_preferences / Supabase later to survive restarts.
+/// Answers are kept per user (keyed by email) and saved with
+/// shared_preferences, so they also survive app restarts and browser refresh.
 class HomeController extends ChangeNotifier {
   HomeController._();
 
   static final HomeController instance = HomeController._();
 
+  /// Prefix of the shared_preferences key; the user key follows it.
+  static const String _prefsKeyPrefix = 'kb05_location_allowed:';
+
   final AuthController _auth = AuthController();
 
   final Map<String, bool> _locationAllowed = {};
+
+  /// User keys whose saved answer has already been read from storage.
+  final Set<String> _restored = {};
 
   // ---- For the signed-in user (used by screens) ----
 
@@ -26,6 +33,28 @@ class HomeController extends ChangeNotifier {
   String get firstName {
     final name = _auth.currentUser?.name.trim() ?? '';
     return name.isEmpty ? 'there' : name.split(RegExp(r'\s+')).first;
+  }
+
+  /// Reads the signed-in user's saved location answer, if any. Call (and
+  /// await) before checking [needsLocationPrompt]; storage is only read once
+  /// per user per app run.
+  Future<void> restoreLocationAnswer() async {
+    final userKey = _userKey;
+    if (_restored.contains(userKey)) return;
+    bool? saved;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      saved = prefs.getBool(_prefsKey(userKey));
+    } catch (e) {
+      // Storage unavailable: fall back to this session's in-memory answer.
+      debugPrint('HomeController: could not read location answer: $e');
+    }
+    _restored.add(userKey);
+    // An answer given during this run wins over the stored one.
+    if (saved != null && _locationAllowed[userKey] == null) {
+      _locationAllowed[userKey] = saved;
+      notifyListeners();
+    }
   }
 
   /// KB-05: ask once per user, right after their first login.
@@ -55,9 +84,24 @@ class HomeController extends ChangeNotifier {
   /// The user's answer to the location dialog, or null if never asked.
   bool? locationAllowed(String userKey) => _locationAllowed[userKey];
 
+  /// Records the answer and saves it, so it survives app restarts.
   void setLocationAllowed(String userKey, bool allowed) {
-    if (_locationAllowed[userKey] == allowed) return;
+    final changed = _locationAllowed[userKey] != allowed;
     _locationAllowed[userKey] = allowed;
-    notifyListeners();
+    _restored.add(userKey);
+    _saveLocationAnswer(userKey, allowed);
+    if (changed) notifyListeners();
   }
+
+  Future<void> _saveLocationAnswer(String userKey, bool allowed) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefsKey(userKey), allowed);
+    } catch (e) {
+      debugPrint('HomeController: could not save location answer: $e');
+    }
+  }
+
+  /// Emails are compared case-insensitively, so key them in lowercase.
+  static String _prefsKey(String userKey) => '$_prefsKeyPrefix${userKey.toLowerCase()}';
 }

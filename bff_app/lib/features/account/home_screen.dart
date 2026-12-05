@@ -27,11 +27,16 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    // KB-05: ask once per user, right after their first login.
+    _initLocation();
+  }
+
+  /// KB-05: ask once per user, right after their first login. A saved answer
+  /// (from an earlier session) skips the dialog.
+  Future<void> _initLocation() async {
+    await _home.restoreLocationAnswer();
+    if (!mounted) return;
     if (_home.needsLocationPrompt) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _askLocation();
-      });
+      _askLocation();
     } else {
       _loadNearbyIfAllowed();
     }
