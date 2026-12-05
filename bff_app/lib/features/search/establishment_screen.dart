@@ -29,6 +29,12 @@ class _EstablishmentScreenState extends State<EstablishmentScreen> {
   bool _initialized = false;
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(_controller.loadSavedItems(force: true));
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_initialized) return;
@@ -95,22 +101,42 @@ class _EstablishmentScreenState extends State<EstablishmentScreen> {
     super.dispose();
   }
 
-  void _togglePlace(EstablishmentDetail place) {
-    final saved = _controller.toggleSavedPlace(place.id);
-    showBffToast(
-      context,
-      saved ? 'Saved place to favorites' : 'Removed place from saved',
-      icon: saved ? Icons.bookmark : Icons.bookmark_border,
-    );
+  Future<void> _togglePlace(EstablishmentDetail place) async {
+    try {
+      final saved = await _controller.toggleSavedPlace(place.id);
+      if (!mounted) return;
+      showBffToast(
+        context,
+        saved ? 'Saved place to favorites' : 'Removed place from saved',
+        icon: saved ? Icons.bookmark : Icons.bookmark_border,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      showBffToast(
+        context,
+        'Could not update saved place. Please try again.',
+        icon: Icons.error_outline,
+      );
+    }
   }
 
-  void _toggleMeal(Meal meal) {
-    final saved = _controller.toggleSavedMeal(meal.id);
-    showBffToast(
-      context,
-      saved ? 'Saved ${meal.name} to favorites' : 'Removed ${meal.name} from saved',
-      icon: saved ? Icons.bookmark : Icons.bookmark_border,
-    );
+  Future<void> _toggleMeal(Meal meal) async {
+    try {
+      final saved = await _controller.toggleSavedMeal(meal.id);
+      if (!mounted) return;
+      showBffToast(
+        context,
+        saved ? 'Saved ${meal.name} to favorites' : 'Removed ${meal.name} from saved',
+        icon: saved ? Icons.bookmark : Icons.bookmark_border,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      showBffToast(
+        context,
+        'Could not update saved meal. Please try again.',
+        icon: Icons.error_outline,
+      );
+    }
   }
 
   @override

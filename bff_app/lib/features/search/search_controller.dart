@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/app_state.dart';
+import '../../data/supabase_client.dart';
 import 'search_models.dart';
 import 'search_service.dart';
 
@@ -18,16 +19,18 @@ class BffSearchController extends ChangeNotifier {
   final SearchService _service;
   final AppState _appState;
 
-  // Shared in-memory saved items per user (keyed by email / guestKey),
-  // kept inside the search module so lib/core/app_state.dart stays untouched.
   static final Map<String, Set<String>> _savedMealIdsByUser = {};
   static final Map<String, Set<String>> _savedPlaceIdsByUser = {};
   static final ValueNotifier<int> _savedVersion = ValueNotifier<int>(0);
+  static String? _loadedUserId;
+  static bool _isLoadingSaved = false;
 
   /// Listenable that notifies whenever saved meals or places change.
   static Listenable get savedListenable => _savedVersion;
 
-  String get _userKey => _appState.userKey;
+  bool get isLoadingSaved => _isLoadingSaved;
+
+  String get _savedUserKey => _service.currentUserId ?? _appState.userKey;
 
   // ---- Validation (RJ-01 to RJ-04) ----
 
@@ -58,7 +61,7 @@ class BffSearchController extends ChangeNotifier {
     required String rawCraving,
     required String rawBudget,
   }) {
-    final locationOn = _appState.locationAllowed(_userKey) ?? true;
+    final locationOn = _appState.locationAllowed(_appState.userKey) ?? true;
     return !locationOn && rawCraving.trim().isEmpty && rawBudget.trim().isEmpty;
   }
 
@@ -161,39 +164,107 @@ class BffSearchController extends ChangeNotifier {
 
   // ---- Saved Items (RJ-10, RJ-11, RJ-12) ----
 
+  /// Fetches the current user's saved items from Supabase `saved_items`.
+  Future<void> loadSavedItems({bool force = false}) async {
+    if (!isSupabaseInitialized) return;
+
+    final userId = _service.currentUserId;
+    if (userId == null) {
+      _loadedUserId = null;
+      _savedVersion.value++;
+      notifyListeners();
+      return;
+    }
+
+    if (!force && _loadedUserId == userId) return;
+
+    _isLoadingSaved = true;
+    _savedVersion.value++;
+    notifyListeners();
+
+    try {
+      final result = await _service.fetchSavedItems();
+      _savedMealIdsByUser[userId] = result.mealIds;
+      _savedPlaceIdsByUser[userId] = result.placeIds;
+      _loadedUserId = userId;
+    } finally {
+      _isLoadingSaved = false;
+      _savedVersion.value++;
+      notifyListeners();
+    }
+  }
+
   bool isMealSaved(String mealId) =>
-      _savedMealIdsByUser[_userKey]?.contains(mealId) ?? false;
+      _savedMealIdsByUser[_savedUserKey]?.contains(mealId) ?? false;
 
   bool isPlaceSaved(String placeId) =>
-      _savedPlaceIdsByUser[_userKey]?.contains(placeId) ?? false;
+      _savedPlaceIdsByUser[_savedUserKey]?.contains(placeId) ?? false;
 
-  /// Toggles a meal's saved state. Returns true if saved, false if removed.
-  bool toggleSavedMeal(String mealId) {
-    final set = _savedMealIdsByUser[_userKey] ??= {};
+  /// Toggles a meal's saved state and persists to Supabase `saved_items`.
+  /// Returns true if saved, false if removed.
+  Future<bool> toggleSavedMeal(String mealId) async {
+    final key = _savedUserKey;
+    final set = _savedMealIdsByUser[key] ??= {};
     final added = set.add(mealId);
     if (!added) set.remove(mealId);
     _savedVersion.value++;
     notifyListeners();
-    return added;
+
+    try {
+      if (added) {
+        await _service.saveMeal(mealId);
+      } else {
+        await _service.unsaveMeal(mealId);
+      }
+      return added;
+    } catch (_) {
+      if (added) {
+        set.remove(mealId);
+      } else {
+        set.add(mealId);
+      }
+      _savedVersion.value++;
+      notifyListeners();
+      rethrow;
+    }
   }
 
-  /// Toggles a place's saved state. Returns true if saved, false if removed.
-  bool toggleSavedPlace(String placeId) {
-    final set = _savedPlaceIdsByUser[_userKey] ??= {};
+  /// Toggles a place's saved state and persists to Supabase `saved_items`.
+  /// Returns true if saved, false if removed.
+  Future<bool> toggleSavedPlace(String placeId) async {
+    final key = _savedUserKey;
+    final set = _savedPlaceIdsByUser[key] ??= {};
     final added = set.add(placeId);
     if (!added) set.remove(placeId);
     _savedVersion.value++;
     notifyListeners();
-    return added;
+
+    try {
+      if (added) {
+        await _service.savePlace(placeId);
+      } else {
+        await _service.unsavePlace(placeId);
+      }
+      return added;
+    } catch (_) {
+      if (added) {
+        set.remove(placeId);
+      } else {
+        set.add(placeId);
+      }
+      _savedVersion.value++;
+      notifyListeners();
+      rethrow;
+    }
   }
 
   List<Meal> getSavedMeals() {
-    final ids = _savedMealIdsByUser[_userKey] ?? const <String>{};
+    final ids = _savedMealIdsByUser[_savedUserKey] ?? const <String>{};
     return _service.getAllMeals().where((m) => ids.contains(m.id)).toList();
   }
 
   List<EstablishmentDetail> getSavedPlaces() {
-    final ids = _savedPlaceIdsByUser[_userKey] ?? const <String>{};
+    final ids = _savedPlaceIdsByUser[_savedUserKey] ?? const <String>{};
     return _service.getAllEstablishments().where((e) => ids.contains(e.id)).toList();
   }
 }
