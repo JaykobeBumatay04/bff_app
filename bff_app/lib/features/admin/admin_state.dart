@@ -409,11 +409,14 @@ class AdminState extends ChangeNotifier {
   Future<void> approve(String id) async {
     final submission = _findById(id);
     if (isSupabaseInitialized && submission != null) {
-      await _runWithRpcFallback(
+      final usedRpc = await _runWithRpcFallback(
         rpcName: 'approve_submission',
         rpcParams: {'p_submission_id': id},
         fallback: () => _approveDirect(submission),
       );
+      if (usedRpc) {
+        await _ensureApprovedCoordsSaved(submission);
+      }
     }
 
     if (!_removeById(id)) return;
@@ -466,21 +469,78 @@ class AdminState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _runWithRpcFallback({
+  Future<bool> _runWithRpcFallback({
     required String rpcName,
     required Map<String, dynamic> rpcParams,
     required Future<void> Function() fallback,
   }) async {
     try {
       await supabase.rpc(rpcName, params: rpcParams);
+      return true;
     } on PostgrestException catch (e) {
       // PGRST202 = RPC not created in schema yet; fall back to direct table queries.
       if (e.code == 'PGRST202') {
         await fallback();
+        return false;
       } else {
         rethrow;
       }
     }
+  }
+
+  /// Ensures `lat`/`lng` from [submission] are saved on the establishment even
+  /// if a deployed `approve_submission` RPC in Supabase omitted coordinates.
+  Future<void> _ensureApprovedCoordsSaved(AdminSubmission submission) async {
+    final coords = _coordsForSubmission(submission);
+    if (coords.isEmpty) return;
+
+    var establishmentId = submission.establishmentId;
+    if (establishmentId == null || establishmentId.isEmpty) {
+      final subRow = await supabase
+          .from('submissions')
+          .select('establishment_id')
+          .eq('id', submission.id)
+          .maybeSingle();
+      establishmentId = subRow?['establishment_id']?.toString();
+    }
+    if (establishmentId == null || establishmentId.isEmpty) return;
+
+    final existing = await supabase
+        .from('establishments')
+        .select('lat, lng')
+        .eq('id', establishmentId)
+        .maybeSingle();
+    if (existing == null) return;
+
+    final existingLat = (existing['lat'] as num?)?.toDouble();
+    final existingLng = (existing['lng'] as num?)?.toDouble();
+
+    final needsLat = coords.containsKey('lat') &&
+        (submission.type == SubmissionType.businessInfo
+            ? existingLat != coords['lat']
+            : existingLat == null);
+    final needsLng = coords.containsKey('lng') &&
+        (submission.type == SubmissionType.businessInfo
+            ? existingLng != coords['lng']
+            : existingLng == null);
+
+    if (!needsLat && !needsLng) return;
+
+    await supabase.from('establishments').update({
+      if (needsLat) 'lat': coords['lat'],
+      if (needsLng) 'lng': coords['lng'],
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }).eq('id', establishmentId);
+  }
+
+  static Map<String, dynamic> _coordsForSubmission(AdminSubmission submission) {
+    return switch (submission.type) {
+      SubmissionType.newListing =>
+        _coordUpdates(_extractFieldMap(submission.rows, onlyChanged: false)),
+      SubmissionType.businessInfo =>
+        _coordUpdates(_extractFieldMap(submission.rows, onlyChanged: true)),
+      _ => const <String, dynamic>{},
+    };
   }
 
   Future<void> _approveDirect(AdminSubmission submission) async {
@@ -497,6 +557,7 @@ class AdminState extends ChangeNotifier {
             'hours': fields['hours'] ?? '',
             'contact': fields['contact'] ?? '',
             'price_range': fields['price range'] ?? '',
+            ..._coordUpdates(fields),
           })
           .select('id')
           .single();
@@ -511,6 +572,7 @@ class AdminState extends ChangeNotifier {
         if (_nonEmpty(fields['hours']) != null) 'hours': fields['hours'],
         if (_nonEmpty(fields['contact']) != null) 'contact': fields['contact'],
         if (_nonEmpty(fields['price range']) != null) 'price_range': fields['price range'],
+        ..._coordUpdates(fields),
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       };
       if (updates.length > 1) {
@@ -556,6 +618,52 @@ class AdminState extends ChangeNotifier {
       notificationTitle: submission.type.approvedNotificationTitle,
       notificationMessage: submission.placeName,
     );
+  }
+
+  /// Parses a coordinate; returns null if missing, non-numeric, or out of range.
+  static double? _parseCoord(String? raw, {required double min, required double max}) {
+    final value = double.tryParse((raw ?? '').trim());
+    if (value == null || value < min || value > max) return null;
+    return value;
+  }
+
+  /// Builds `lat`/`lng` column entries from a submission field map.
+  /// Payload labels are "Latitude"/"Longitude" (lowercased by [_extractFieldMap]);
+  /// short forms and combined coordinate strings are accepted too.
+  static Map<String, dynamic> _coordUpdates(Map<String, String> fields) {
+    var lat = _parseCoord(
+      fields['latitude'] ?? fields['lat'],
+      min: -90,
+      max: 90,
+    );
+    var lng = _parseCoord(
+      fields['longitude'] ?? fields['lng'] ?? fields['lon'] ?? fields['long'],
+      min: -180,
+      max: 180,
+    );
+    if (lat == null || lng == null) {
+      final combined =
+          fields['coordinates'] ?? fields['coords'] ?? fields['map pin'] ?? fields['pin'];
+      if (combined != null && combined.isNotEmpty) {
+        final parts = combined.split(RegExp(r'[\s,;]+')).where((p) => p.isNotEmpty).toList();
+        if (parts.length == 2) {
+          lat ??= _parseCoord(parts[0], min: -90, max: 90);
+          lng ??= _parseCoord(parts[1], min: -180, max: 180);
+        }
+      }
+    }
+    return {
+      'lat': ?lat,
+      'lng': ?lng,
+    };
+  }
+
+  @visibleForTesting
+  static Map<String, dynamic> extractCoordsForTest(
+    List<SubmissionDiffRow> rows, {
+    bool onlyChanged = false,
+  }) {
+    return _coordUpdates(_extractFieldMap(rows, onlyChanged: onlyChanged));
   }
 
   Future<void> _updateAndNotifyDirect({

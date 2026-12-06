@@ -141,4 +141,49 @@ void main() {
     expect(AdminState.instance.rejectedToday, 2);
     expect(AdminState.instance.pendingCount, 1);
   });
+
+  test('extractCoordsForTest parses Latitude/Longitude, short labels, and combined coords', () {
+    expect(
+      AdminState.extractCoordsForTest(const [
+        SubmissionDiffRow(label: 'Name', submittedValue: 'Test Place'),
+        SubmissionDiffRow(label: 'Latitude', submittedValue: '14.609100'),
+        SubmissionDiffRow(label: 'Longitude', submittedValue: '120.989600'),
+      ]),
+      {'lat': 14.6091, 'lng': 120.9896},
+    );
+
+    expect(
+      AdminState.extractCoordsForTest(const [
+        SubmissionDiffRow(label: 'lat', submittedValue: '14.61'),
+        SubmissionDiffRow(label: 'lon', submittedValue: '120.99'),
+      ]),
+      {'lat': 14.61, 'lng': 120.99},
+    );
+
+    expect(
+      AdminState.extractCoordsForTest(const [
+        SubmissionDiffRow(label: 'Coordinates', submittedValue: '14.609100, 120.989600'),
+      ]),
+      {'lat': 14.6091, 'lng': 120.9896},
+    );
+
+    expect(
+      AdminState.extractCoordsForTest(
+        const [
+          SubmissionDiffRow(label: 'Latitude', submittedValue: '14.610000', changed: true),
+          SubmissionDiffRow(label: 'Longitude', submittedValue: '120.989600', changed: false),
+        ],
+        onlyChanged: true,
+      ),
+      {'lat': 14.61},
+    );
+
+    expect(
+      AdminState.extractCoordsForTest(const [
+        SubmissionDiffRow(label: 'Latitude', submittedValue: '99.0'),
+        SubmissionDiffRow(label: 'Longitude', submittedValue: 'bad'),
+      ]),
+      isEmpty,
+    );
+  });
 }

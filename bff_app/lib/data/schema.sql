@@ -1,4 +1,3 @@
-
 -- ============================================================================
 -- TABLES
 -- ============================================================================
@@ -93,6 +92,37 @@ create table if not exists public.notifications (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.photos (
+  id uuid primary key default gen_random_uuid(),
+  establishment_id uuid references public.establishments(id) on delete cascade,
+  meal_id uuid references public.meals(id) on delete cascade,
+  uploaded_by uuid not null references public.profiles(id) on delete cascade,
+  storage_path text not null unique, -- path inside the 'photos' bucket: {user_id}/{file}
+  caption text not null default '',
+  sort_order int not null default 0,
+  created_at timestamptz not null default now(),
+  constraint photos_target_check check (
+    establishment_id is not null or meal_id is not null
+  )
+);
+
+-- ============================================================================
+-- STORAGE BUCKETS
+-- ============================================================================
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'photos',
+  'photos',
+  true,
+  5242880, -- 5 MB
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
 -- ============================================================================
 -- INDEXES
 -- ============================================================================
@@ -118,6 +148,15 @@ create index if not exists idx_submissions_submitted_by
 
 create index if not exists idx_notifications_user_created
   on public.notifications (user_id, created_at desc);
+
+create index if not exists idx_photos_establishment
+  on public.photos (establishment_id, sort_order, created_at);
+
+create index if not exists idx_photos_meal
+  on public.photos (meal_id, sort_order, created_at);
+
+create index if not exists idx_photos_uploaded_by
+  on public.photos (uploaded_by);
 
 -- ============================================================================
 -- FUNCTIONS & TRIGGERS
@@ -192,6 +231,227 @@ create trigger on_review_change
   after insert or update or delete on public.reviews
   for each row execute function public.refresh_establishment_rating();
 
+-- Approve a pending submission, publish changes to establishments/meals
+-- (including lat/lng coordinates), and notify the submitter.
+drop function if exists public.approve_submission(uuid);
+create or replace function public.approve_submission(p_submission_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_sub public.submissions%rowtype;
+  v_est_id uuid;
+  v_name text;
+  v_type text;
+  v_address text;
+  v_hours text;
+  v_contact text;
+  v_price_range text;
+  v_lat double precision;
+  v_lng double precision;
+  v_elem jsonb;
+  v_label text;
+  v_submitted text;
+  v_changed boolean;
+  v_coord_parts text[];
+  v_price numeric(10, 2);
+  v_meal_id uuid;
+  v_notif_title text;
+begin
+  if not public.is_admin() then
+    raise exception 'Admin access required';
+  end if;
+
+  select * into v_sub
+  from public.submissions
+  where id = p_submission_id
+  for update;
+
+  if not found then
+    raise exception 'Submission not found: %', p_submission_id;
+  end if;
+
+  v_est_id := v_sub.establishment_id;
+
+  if v_sub.type = 'new_listing' then
+    for v_elem in select * from jsonb_array_elements(v_sub.payload)
+    loop
+      v_label := lower(trim(coalesce(v_elem ->> 'label', '')));
+      v_submitted := trim(coalesce(v_elem ->> 'submitted', ''));
+
+      if v_label = 'name' and v_submitted <> '' then
+        v_name := v_submitted;
+      elsif v_label = 'type' and v_submitted <> '' then
+        v_type := v_submitted;
+      elsif v_label in ('location', 'address') then
+        v_address := v_submitted;
+      elsif v_label = 'hours' then
+        v_hours := v_submitted;
+      elsif v_label = 'contact' then
+        v_contact := v_submitted;
+      elsif v_label = 'price range' then
+        v_price_range := v_submitted;
+      elsif v_label in ('latitude', 'lat')
+        and v_submitted ~ '^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)$'
+        and v_submitted::double precision between -90 and 90 then
+        v_lat := v_submitted::double precision;
+      elsif v_label in ('longitude', 'lng', 'lon', 'long')
+        and v_submitted ~ '^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)$'
+        and v_submitted::double precision between -180 and 180 then
+        v_lng := v_submitted::double precision;
+      elsif v_label in ('coordinates', 'coords', 'map pin', 'pin')
+        and v_submitted <> '' then
+        v_coord_parts := regexp_split_to_array(v_submitted, '[\s,;]+');
+        if array_length(v_coord_parts, 1) = 2 then
+          if v_lat is null
+            and v_coord_parts[1] ~ '^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)$'
+            and v_coord_parts[1]::double precision between -90 and 90 then
+            v_lat := v_coord_parts[1]::double precision;
+          end if;
+          if v_lng is null
+            and v_coord_parts[2] ~ '^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)$'
+            and v_coord_parts[2]::double precision between -180 and 180 then
+            v_lng := v_coord_parts[2]::double precision;
+          end if;
+        end if;
+      end if;
+    end loop;
+
+    insert into public.establishments (
+      name, type, address, hours, contact, price_range, lat, lng
+    )
+    values (
+      coalesce(nullif(v_name, ''), v_sub.place_name),
+      coalesce(nullif(v_type, ''), 'Karinderya'),
+      coalesce(v_address, ''),
+      coalesce(v_hours, ''),
+      coalesce(v_contact, ''),
+      coalesce(v_price_range, ''),
+      v_lat,
+      v_lng
+    )
+    returning id into v_est_id;
+
+  elsif v_sub.type = 'business_info' and v_est_id is not null then
+    for v_elem in select * from jsonb_array_elements(v_sub.payload)
+    loop
+      v_changed := coalesce((v_elem ->> 'changed')::boolean, false);
+      if not v_changed then
+        continue;
+      end if;
+
+      v_label := lower(trim(coalesce(v_elem ->> 'label', '')));
+      v_submitted := trim(coalesce(v_elem ->> 'submitted', ''));
+
+      if v_label = 'name' and v_submitted <> '' then
+        v_name := v_submitted;
+      elsif v_label = 'type' and v_submitted <> '' then
+        v_type := v_submitted;
+      elsif v_label in ('location', 'address') and v_submitted <> '' and v_submitted <> '—' then
+        v_address := v_submitted;
+      elsif v_label = 'hours' and v_submitted <> '' and v_submitted <> '—' then
+        v_hours := v_submitted;
+      elsif v_label = 'contact' and v_submitted <> '' and v_submitted <> '—' then
+        v_contact := v_submitted;
+      elsif v_label = 'price range' and v_submitted <> '' and v_submitted <> '—' then
+        v_price_range := v_submitted;
+      elsif v_label in ('latitude', 'lat')
+        and v_submitted ~ '^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)$'
+        and v_submitted::double precision between -90 and 90 then
+        v_lat := v_submitted::double precision;
+      elsif v_label in ('longitude', 'lng', 'lon', 'long')
+        and v_submitted ~ '^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)$'
+        and v_submitted::double precision between -180 and 180 then
+        v_lng := v_submitted::double precision;
+      elsif v_label in ('coordinates', 'coords', 'map pin', 'pin')
+        and v_submitted <> '' then
+        v_coord_parts := regexp_split_to_array(v_submitted, '[\s,;]+');
+        if array_length(v_coord_parts, 1) = 2 then
+          if v_lat is null
+            and v_coord_parts[1] ~ '^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)$'
+            and v_coord_parts[1]::double precision between -90 and 90 then
+            v_lat := v_coord_parts[1]::double precision;
+          end if;
+          if v_lng is null
+            and v_coord_parts[2] ~ '^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)$'
+            and v_coord_parts[2]::double precision between -180 and 180 then
+            v_lng := v_coord_parts[2]::double precision;
+          end if;
+        end if;
+      end if;
+    end loop;
+
+    update public.establishments
+    set
+      name = coalesce(v_name, name),
+      type = coalesce(v_type, type),
+      address = coalesce(v_address, address),
+      hours = coalesce(v_hours, hours),
+      contact = coalesce(v_contact, contact),
+      price_range = coalesce(v_price_range, price_range),
+      lat = coalesce(v_lat, lat),
+      lng = coalesce(v_lng, lng),
+      updated_at = now()
+    where id = v_est_id;
+
+  elsif v_sub.type in ('price_change', 'menu_update') and v_est_id is not null then
+    for v_elem in select * from jsonb_array_elements(v_sub.payload)
+    loop
+      v_changed := coalesce((v_elem ->> 'changed')::boolean, false);
+      if not v_changed then
+        continue;
+      end if;
+
+      v_label := trim(coalesce(v_elem ->> 'label', ''));
+      v_submitted := regexp_replace(coalesce(v_elem ->> 'submitted', ''), '[^0-9.]', '', 'g');
+      if v_label = '' or v_submitted = '' or v_submitted !~ '^[0-9]+(\.[0-9]+)?$' then
+        continue;
+      end if;
+
+      v_price := v_submitted::numeric(10, 2);
+
+      select id into v_meal_id
+      from public.meals
+      where establishment_id = v_est_id
+        and lower(name) = lower(v_label)
+      limit 1;
+
+      if v_meal_id is not null then
+        update public.meals
+        set price = v_price, updated_at = now()
+        where id = v_meal_id;
+      else
+        insert into public.meals (establishment_id, name, price)
+        values (v_est_id, v_label, v_price);
+      end if;
+    end loop;
+  end if;
+
+  update public.submissions
+  set
+    status = 'approved',
+    reviewed_at = now(),
+    reviewed_by = auth.uid(),
+    establishment_id = coalesce(v_est_id, establishment_id)
+  where id = p_submission_id;
+
+  v_notif_title := case v_sub.type
+    when 'price_change' then 'Price change approved'
+    when 'menu_update' then 'Menu update approved'
+    when 'new_listing' then 'Submission approved'
+    when 'business_info' then 'Business info approved'
+    else 'Submission approved'
+  end;
+
+  if v_sub.submitted_by is not null then
+    insert into public.notifications (user_id, submission_id, status, title, message)
+    values (v_sub.submitted_by, v_sub.id, 'approved', v_notif_title, v_sub.place_name);
+  end if;
+end;
+$$;
+
 -- ============================================================================
 -- ROW LEVEL SECURITY (RLS)
 -- ============================================================================
@@ -203,6 +463,7 @@ alter table public.reviews enable row level security;
 alter table public.saved_items enable row level security;
 alter table public.submissions enable row level security;
 alter table public.notifications enable row level security;
+alter table public.photos enable row level security;
 
 -- Profiles
 drop policy if exists "Profiles are readable by owner or admin" on public.profiles;
@@ -308,3 +569,53 @@ drop policy if exists "Admins create notifications" on public.notifications;
 create policy "Admins create notifications"
   on public.notifications for insert
   with check (public.is_admin());
+
+-- Photos
+drop policy if exists "Photos are publicly readable" on public.photos;
+create policy "Photos are publicly readable"
+  on public.photos for select
+  using (true);
+
+drop policy if exists "Authenticated users can add own photos" on public.photos;
+create policy "Authenticated users can add own photos"
+  on public.photos for insert
+  with check (auth.uid() = uploaded_by);
+
+drop policy if exists "Owners or admins update photos" on public.photos;
+create policy "Owners or admins update photos"
+  on public.photos for update
+  using (auth.uid() = uploaded_by or public.is_admin())
+  with check (auth.uid() = uploaded_by or public.is_admin());
+
+drop policy if exists "Owners or admins delete photos" on public.photos;
+create policy "Owners or admins delete photos"
+  on public.photos for delete
+  using (auth.uid() = uploaded_by or public.is_admin());
+
+-- ============================================================================
+-- STORAGE RLS (storage.objects, bucket 'photos')
+-- Files must be uploaded under a folder named after the user's id.
+-- ============================================================================
+
+drop policy if exists "Photos bucket is publicly readable" on storage.objects;
+create policy "Photos bucket is publicly readable"
+  on storage.objects for select
+  using (bucket_id = 'photos');
+
+drop policy if exists "Users upload to own photos folder" on storage.objects;
+create policy "Users upload to own photos folder"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'photos'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "Owners or admins delete photo files" on storage.objects;
+create policy "Owners or admins delete photo files"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'photos'
+    and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin())
+  );
