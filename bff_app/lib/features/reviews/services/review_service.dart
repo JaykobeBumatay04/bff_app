@@ -30,7 +30,6 @@ class ReviewService {
     return _client.storage.from(photosBucket).getPublicUrl(clean);
   }
 
-  /// Uploads bytes to `photos/{user_id}/{timestamp}.jpg` and records the row in `public.photos`.
   Future<String> _uploadReviewPhoto({
     required String establishmentId,
     required String userId,
@@ -105,18 +104,13 @@ class ReviewService {
           .eq('establishment_id', key)
           .order('created_at', ascending: false);
 
-      final List photoRows = [];
+      List<dynamic> photoRows = [];
       try {
-        final rawPhotos = await _client
+        photoRows = await _client
             .from('photos')
             .select('id, uploaded_by, storage_path, created_at')
             .eq('establishment_id', key)
             .order('created_at', ascending: false);
-        for (final row in rawPhotos) {
-          if (row is Map) {
-            photoRows.add(row);
-          }
-        }
       } catch (_) {}
 
       final usedPhotoIds = <String>{};
