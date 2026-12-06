@@ -783,11 +783,11 @@ class _NewListingScreenState extends State<NewListingScreen> {
       ContributionPayloadRow(label: 'Type', submittedValue: _selectedType),
       ContributionPayloadRow(label: 'Location', submittedValue: location),
       ContributionPayloadRow(
-        label: 'Latitude',
+        label: 'latitude',
         submittedValue: pin!.latitude.toStringAsFixed(6),
       ),
       ContributionPayloadRow(
-        label: 'Longitude',
+        label: 'longitude',
         submittedValue: pin.longitude.toStringAsFixed(6),
       ),
       ContributionPayloadRow(label: 'Price range', submittedValue: '₱$minPrice–₱$maxPrice'),
