@@ -9,6 +9,7 @@ import '../../core/widgets/widgets.dart';
 import '../../data/sample_data.dart';
 import 'contribute_form_screens.dart';
 import 'contribute_state.dart';
+import 'contribute_widgets.dart';
 
 /// KE-11 My submissions.
 class MySubmissionsScreen extends StatefulWidget {
@@ -20,6 +21,17 @@ class MySubmissionsScreen extends StatefulWidget {
 
 class _MySubmissionsScreenState extends State<MySubmissionsScreen> {
   final _state = ContributeState.instance;
+
+  /// On-screen filter only; null = All.
+  SubmissionStatus? _filter;
+
+  static const _filters = <(String, SubmissionStatus?)>[
+    ('All', null),
+    ('Pending', SubmissionStatus.pending),
+    ('Approved', SubmissionStatus.approved),
+    ('Rejected', SubmissionStatus.rejected),
+    ('Changes requested', SubmissionStatus.changesRequested),
+  ];
 
   @override
   void initState() {
@@ -77,6 +89,10 @@ class _MySubmissionsScreenState extends State<MySubmissionsScreen> {
               );
             }
 
+            final shown = _filter == null
+                ? items
+                : items.where((s) => s.status == _filter).toList();
+
             return RefreshIndicator(
               color: AppColors.primary,
               onRefresh: () => _state.loadMySubmissions(force: true),
@@ -84,50 +100,57 @@ class _MySubmissionsScreenState extends State<MySubmissionsScreen> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(AppSpacing.screenPadding),
                 children: [
-                  for (final sub in items) ...[
-                    BffCard(
-                      onTap: () => Navigator.pushNamed(
-                        context,
-                        Routes.submissionDetail,
-                        arguments: sub,
-                      ),
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: AppColors.primaryLight,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(sub.kind.icon, size: 20, color: AppColors.primary),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    clipBehavior: Clip.none,
+                    child: Row(
+                      children: [
+                        for (final (label, status) in _filters) ...[
+                          BffChip(
+                            label: label,
+                            selected: _filter == status,
+                            onTap: () => setState(() => _filter = status),
                           ),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                          const SizedBox(width: AppSpacing.sm),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  if (shown.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+                      child: Text(
+                        'No submissions with this status.',
+                        textAlign: TextAlign.center,
+                        style: AppText.body.copyWith(color: AppColors.textMuted),
+                      ),
+                    )
+                  else
+                    BffGroup(
+                      children: [
+                        for (final sub in shown)
+                          BffListRow(
+                            title: sub.placeName,
+                            subtitle: '${sub.kind.label} · ${sub.timeAgo}',
+                            onTap: () => Navigator.pushNamed(
+                              context,
+                              Routes.submissionDetail,
+                              arguments: sub,
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  sub.placeName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${sub.kind.label} · ${sub.timeAgo}',
-                                  style: AppText.caption,
-                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                StatusBadge(sub.status),
+                                const SizedBox(width: AppSpacing.xs),
+                                const Icon(Icons.chevron_right,
+                                    size: 20, color: AppColors.textMuted),
                               ],
                             ),
                           ),
-                          const SizedBox(width: AppSpacing.sm),
-                            StatusBadge(sub.status),                        ],
-                      ),
+                      ],
                     ),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
                 ],
               ),
             );
@@ -138,40 +161,70 @@ class _MySubmissionsScreenState extends State<MySubmissionsScreen> {
   }
 }
 
-/// KE-12, KE-13, KE-14 Submission detail (Pending, Approved, Changes Requested, Rejected).
-class SubmissionDetailScreen extends StatelessWidget {
+/// Submission detail: KE-12 Changes requested, KE-13 Rejected, KE-14 Approved
+/// (also used for Pending).
+class SubmissionDetailScreen extends StatefulWidget {
   const SubmissionDetailScreen({super.key});
 
-  UserSubmission _resolveSubmission(BuildContext context) {
+  @override
+  State<SubmissionDetailScreen> createState() => _SubmissionDetailScreenState();
+}
+
+class _SubmissionDetailScreenState extends State<SubmissionDetailScreen> {
+  UserSubmission? _sub;
+  bool _initialized = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+
     final args = ModalRoute.of(context)?.settings.arguments;
-    if (args is UserSubmission) return args;
-
-    // Also supports tapping a notification from KB-08 NotificationsScreen.
-    if (args is AppNotification) {
-      return UserSubmission(
-        id: args.id,
-        kind: ContributionKind.priceChange,
-        status: args.status,
-        placeName: args.message,
-        timeAgo: args.time,
-        adminNote: args.status == SubmissionStatus.changesRequested ||
-                args.status == SubmissionStatus.rejected
-            ? args.message
-            : null,
-        rows: const [],
-      );
+    if (args is UserSubmission) {
+      _sub = args;
+    } else if (args is AppNotification) {
+      // From KB-08 Notifications: load the real submission (null = loading).
+      _loadFromNotification(args);
+    } else {
+      final list = ContributeState.instance.mySubmissions;
+      _sub = list.isNotEmpty
+          ? list.first
+          : const UserSubmission(
+              id: 'fallback',
+              kind: ContributionKind.priceChange,
+              status: SubmissionStatus.pending,
+              placeName: "Aling Nena's Karinderya",
+              timeAgo: 'Just now',
+              rows: [],
+            );
     }
+  }
 
-    final list = ContributeState.instance.mySubmissions;
-    if (list.isNotEmpty) return list.first;
+  Future<void> _loadFromNotification(AppNotification n) async {
+    final loaded = await ContributeState.instance.fetchSubmission(n.submissionId ?? n.id);
+    if (!mounted) return;
+    setState(() => _sub = loaded ?? _submissionFromNotification(n));
+  }
 
-    return const UserSubmission(
-      id: 'fallback',
+  /// Fallback when the submission can't be loaded: the notification text is
+  /// "Place – note", so the place is the title and the rest goes only in
+  /// the note card.
+  static UserSubmission _submissionFromNotification(AppNotification n) {
+    final text = n.message.trim();
+    final sep = text.indexOf(' – ');
+    final place = sep < 0 ? text : text.substring(0, sep).trim();
+    final note = sep < 0 ? '' : text.substring(sep + 3).trim();
+    final hasNoteCard = n.status == SubmissionStatus.changesRequested ||
+        n.status == SubmissionStatus.rejected;
+    return UserSubmission(
+      id: n.submissionId ?? n.id,
       kind: ContributionKind.priceChange,
-      status: SubmissionStatus.pending,
-      placeName: "Aling Nena's Karinderya",
-      timeAgo: 'Just now',
-      rows: [],
+      status: n.status,
+      placeName: place.isEmpty ? 'Your submission' : place,
+      timeAgo: n.time.isEmpty ? 'Recently' : n.time,
+      adminNote: hasNoteCard && note.isNotEmpty ? note : null,
+      rows: const [],
     );
   }
 
@@ -193,7 +246,20 @@ class SubmissionDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sub = _resolveSubmission(context);
+    final sub = _sub;
+    if (sub == null) {
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          backgroundColor: AppColors.screen,
+          appBar: const BffAppBar(title: 'Submission'),
+          body: const Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
+          ),
+        ),
+      );
+    }
+
     final hasCurrent = sub.hasCurrentColumn;
     final headerStyle = AppText.caption.copyWith(fontWeight: FontWeight.w600);
     final cellStyle = AppText.body.copyWith(fontSize: 13);
@@ -207,54 +273,51 @@ class SubmissionDetailScreen extends StatelessWidget {
           padding: const EdgeInsets.all(AppSpacing.screenPadding),
           children: [
             BffCard(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Row(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          sub.placeName,
-                          style: AppText.h3.copyWith(fontWeight: FontWeight.w700),
+                  Row(
+                    children: [
+                      const PhotoBox(width: 48, height: 48, label: '', radius: 10),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              sub.placeName,
+                              style: AppText.h3.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${sub.kind.label} · submitted ${sub.timeAgo.toLowerCase()}',
+                              style: AppText.caption.copyWith(fontSize: 13),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 2),
-                        Text('${sub.kind.label} · ${sub.timeAgo}', style: AppText.caption),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: AppSpacing.sm),
-                  StatusBadge(sub.status),                ],
+                  const SizedBox(height: AppSpacing.md),
+                  StatusBadge(sub.status),
+                ],
               ),
             ),
+            if (sub.status == SubmissionStatus.approved) ...[
+              const SizedBox(height: AppSpacing.md),
+              const ContributeNoteCard(
+                tone: NoteTone.success,
+                title: 'Now live',
+                message: 'Your update is now live in the app for all users.',
+              ),
+            ],
             if (sub.adminNote != null && sub.adminNote!.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.md),
-              BffCard(
-                color: sub.status == SubmissionStatus.rejected
-                    ? const Color(0xFFFFF5F5)
-                    : const Color(0xFFE7F5FF),
-                borderColor: sub.status == SubmissionStatus.rejected
-                    ? AppColors.error.withValues(alpha: 0.3)
-                    : AppColors.info.withValues(alpha: 0.3),
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      sub.status == SubmissionStatus.rejected
-                          ? 'Rejection reason'
-                          : 'Admin feedback',
-                      style: AppText.caption.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: sub.status == SubmissionStatus.rejected
-                            ? AppColors.error
-                            : AppColors.info,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(sub.adminNote!, style: AppText.body),
-                  ],
-                ),
+              ContributeNoteCard(
+                tone: sub.status == SubmissionStatus.rejected ? NoteTone.error : NoteTone.info,
+                title: sub.status == SubmissionStatus.rejected ? 'Reason' : 'Admin note',
+                message: sub.adminNote!,
               ),
             ],
             if (sub.rows.isNotEmpty) ...[
@@ -294,7 +357,7 @@ class SubmissionDetailScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-                    for (final row in sub.rows) ...[
+                    for (final row in sub.rows.withoutDuplicateSampleDish()) ...[
                       const Divider(height: 1, thickness: 1, color: AppColors.border),
                       Container(
                         color: row.changed ? AppColors.primaryLight : AppColors.surface,
@@ -319,7 +382,7 @@ class SubmissionDetailScreen extends StatelessWidget {
                             Expanded(
                               flex: hasCurrent ? 2 : 5,
                               child: Text(
-                                row.submittedValue,
+                                row.displayValue,
                                 style: cellStyle.copyWith(
                                   fontWeight: FontWeight.w600,
                                   color: row.changed ? AppColors.primary : AppColors.textPrimary,
@@ -334,16 +397,16 @@ class SubmissionDetailScreen extends StatelessWidget {
                 ),
               ),
             ],
-            const SizedBox(height: AppSpacing.xl),
+            const SizedBox(height: AppSpacing.lg),
             if (sub.status == SubmissionStatus.changesRequested)
               BffButton(
                 label: 'Edit and resubmit',
-                icon: Icons.edit_outlined,
                 onPressed: () => _editAndResubmit(context, sub),
               )
             else if (sub.status == SubmissionStatus.approved)
               BffButton(
                 label: 'View establishment',
+                kind: BffButtonKind.secondary,
                 onPressed: () => Navigator.pushNamed(
                   context,
                   Routes.establishment,
