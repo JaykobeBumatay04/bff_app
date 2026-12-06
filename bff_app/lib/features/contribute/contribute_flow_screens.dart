@@ -341,7 +341,10 @@ class _ReviewSubmissionDraftScreenState extends State<ReviewSubmissionDraftScree
   Widget build(BuildContext context) {
     final draft = _resolveDraft(context);
     // Display only: the mockup lists just the items that changed.
-    final shownRows = draft.rows.where((r) => r.changed).toList();
+    // New listings: "Sample dish" repeats the first entry of "Dishes" (kept in
+    // the payload for older readers), so it isn't listed twice here.
+    final shownRows =
+        draft.rows.withoutDuplicateSampleDish().where((r) => r.changed).toList();
     final isMealDiff = draft.kind == ContributionKind.priceChange ||
         draft.kind == ContributionKind.menuUpdate;
 
@@ -367,7 +370,7 @@ class _ReviewSubmissionDraftScreenState extends State<ReviewSubmissionDraftScree
                       ? _ReviewInlineRow(row: row)
                       : _ReviewStackedRow(
                           label: row.label,
-                          value: row.submittedValue,
+                          value: row.displayValue,
                           previous: row.currentValue,
                         ),
               ],
