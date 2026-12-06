@@ -6,7 +6,7 @@ import '../../../data/place.dart';
 import '../models/review.dart';
 import '../services/review_service.dart';
 
-/// Holds review list state, selected photo, and form submission logic.
+/// Holds review list state, selected photo, and form submission logic
 class ReviewController extends ChangeNotifier {
   ReviewController({ReviewService? reviewService})
       : _reviewService = reviewService ?? ReviewService.instance;
@@ -57,7 +57,6 @@ class ReviewController extends ChangeNotifier {
     _notifySafe();
   }
 
-  /// Clears the currently selected photo.
   void clearSelectedPhoto() {
     if (_selectedPhoto == null && _selectedPhotoBytes == null) return;
     _selectedPhoto = null;
@@ -65,6 +64,7 @@ class ReviewController extends ChangeNotifier {
     _notifySafe();
   }
 
+  /// Accepts either a place ID String or a place object as fallback.
   Future<void> loadFromRouteArgument(Object? arg) async {
     String id = '';
     String? name;
@@ -115,7 +115,7 @@ class ReviewController extends ChangeNotifier {
     }
   }
 
-  /// Validates and saves a new review to Supabase. Returns true if saved.
+  /// Validates and saves a new review to Supabase.
   Future<bool> submitReview({
     required int rating,
     required String comment,
@@ -134,8 +134,7 @@ class ReviewController extends ChangeNotifier {
 
     final currentUser = AppState.instance.currentUser;
     final rawName = currentUser?.name.trim() ?? '';
-    final userName = rawName.isNotEmpty ? rawName : 'Anonymous';
-    final userEmail = currentUser?.email.trim() ?? '';
+    final fallbackName = rawName.isNotEmpty ? rawName : 'Thomasian';
 
     _isSubmitting = true;
     _errorMessage = null;
@@ -144,13 +143,14 @@ class ReviewController extends ChangeNotifier {
     try {
       final created = await _reviewService.submitReview(
         establishmentId: _placeId,
-        userName: userName,
-        userEmail: userEmail,
+        fallbackUserName: fallbackName,
         rating: rating,
         comment: comment,
         photoBytes: _selectedPhotoBytes,
       );
       _reviews = [created, ..._reviews];
+      _selectedPhoto = null;
+      _selectedPhotoBytes = null;
       _hasLoaded = true;
       return true;
     } on ReviewServiceException catch (e) {
