@@ -75,31 +75,36 @@ class BffSearchController extends ChangeNotifier {
   }
 
   /// Filters and sorts meals according to [query] and [filters].
-  /// Matches on meal name, category, or establishment type; price <= budget;
-  /// sorted nearest first (then cheapest first).
+  /// Matches on meal name, establishment name, category, or establishment type;
+  /// price <= budget; sorted nearest first (then cheapest first).
   List<Meal> searchMeals({
     required SearchQuery query,
     SearchFilters filters = SearchFilters.empty,
   }) {
     final craving = query.craving.trim().toLowerCase();
     final budget = query.budget;
-    final effectiveMaxPrice = _effectiveMaxPrice(budget: budget, filterMax: filters.maxPrice);
+    final effectiveMaxPrice =
+        _effectiveMaxPrice(budget: budget, filterMax: filters.maxPrice);
 
     final matches = _service.getAllMeals().where((meal) {
-      // 1. Craving match: meal name, category, or establishment type
+      // 1. Craving match: meal name, establishment name, category, or type
       if (craving.isNotEmpty) {
         final inName = meal.name.toLowerCase().contains(craving);
+        final inPlaceName = meal.placeName.toLowerCase().contains(craving);
         final inCategory = meal.category.toLowerCase().contains(craving);
         final inType = meal.placeType.toLowerCase().contains(craving);
-        if (!inName && !inCategory && !inType) return false;
+        if (!inName && !inPlaceName && !inCategory && !inType) return false;
       }
 
       // 2. Budget & price range
       if (meal.price < filters.minPrice) return false;
-      if (effectiveMaxPrice != null && meal.price > effectiveMaxPrice) return false;
+      if (effectiveMaxPrice != null && meal.price > effectiveMaxPrice) {
+        return false;
+      }
 
       // 3. Smart Filter: food categories
-      if (filters.categories.isNotEmpty && !filters.categories.contains(meal.category)) {
+      if (filters.categories.isNotEmpty &&
+          !filters.categories.contains(meal.category)) {
         return false;
       }
 
@@ -118,6 +123,32 @@ class BffSearchController extends ChangeNotifier {
       return a.price.compareTo(b.price);
     });
 
+    return matches;
+  }
+
+  /// Finds establishments matching [query.craving] by name or type,
+  /// even if the establishment has no meals listed yet.
+  List<EstablishmentDetail> searchEstablishments({
+    required SearchQuery query,
+    SearchFilters filters = SearchFilters.empty,
+  }) {
+    final craving = query.craving.trim().toLowerCase();
+    if (craving.isEmpty) return const [];
+
+    final matches = _service.getAllEstablishments().where((place) {
+      final inName = place.name.toLowerCase().contains(craving);
+      final inType = place.type.toLowerCase().contains(craving);
+      if (!inName && !inType) return false;
+
+      if (filters.establishmentTypes.isNotEmpty &&
+          !filters.establishmentTypes.contains(place.type)) {
+        return false;
+      }
+
+      return true;
+    }).toList();
+
+    matches.sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
     return matches;
   }
 
