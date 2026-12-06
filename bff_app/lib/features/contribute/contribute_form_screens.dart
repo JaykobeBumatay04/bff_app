@@ -9,8 +9,9 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/widgets/widgets.dart';
 import 'contribute_state.dart';
+import 'contribute_widgets.dart';
 
-/// Passed when opening any form from KE-14 "Edit and resubmit".
+/// Passed when opening any form from KE-12 "Edit and resubmit".
 class ResubmitArgs {
   const ResubmitArgs({
     required this.submission,
@@ -190,81 +191,75 @@ class _UpdateMenuScreenState extends State<UpdateMenuScreen> {
         body: ListView(
           padding: const EdgeInsets.all(AppSpacing.screenPadding),
           children: [
-            Text(
-              _place?.name ?? 'Establishment',
-              style: AppText.h3.copyWith(fontWeight: FontWeight.w700),
+            PlaceHeaderCard(
+              name: _place?.name ?? 'Establishment',
+              type: _place?.type ?? '',
+              address: _place?.address ?? '',
             ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Add new meals or edit existing menu items.',
-              style: AppText.body.copyWith(color: AppColors.textMuted),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            for (var i = 0; i < _items.length; i++) ...[
-              BffCard(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
+            const SizedBox(height: AppSpacing.md),
+            BffGroup(
+              children: [
+                for (var i = 0; i < _items.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg, AppSpacing.sm, AppSpacing.sm, AppSpacing.sm),
+                    child: Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            _items[i].isExisting ? 'Existing item' : 'New dish',
-                            style: AppText.caption.copyWith(
-                              color: _items[i].isExisting ? AppColors.textMuted : AppColors.primary,
-                              fontWeight: FontWeight.w600,
+                          child: TextField(
+                            controller: _items[i].nameCtrl,
+                            style: AppText.body.copyWith(fontSize: 15),
+                            onChanged: (_) {
+                              if (_formError != null) setState(() => _formError = null);
+                            },
+                            decoration: InputDecoration(
+                              isDense: true,
+                              filled: false,
+                              hintText: 'Dish name, e.g. Longsilog',
+                              contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: const UnderlineInputBorder(
+                                borderSide: BorderSide(color: AppColors.primary, width: 1.5),
+                              ),
+                              suffixIcon: const Icon(Icons.edit_outlined,
+                                  size: 18, color: AppColors.textMuted),
+                              suffixIconConstraints:
+                                  const BoxConstraints(minWidth: 32, minHeight: 32),
                             ),
                           ),
                         ),
+                        const SizedBox(width: AppSpacing.sm),
+                        PriceBox(
+                          controller: _items[i].priceCtrl,
+                          hint: '75',
+                          priceStyle: true,
+                          width: 88,
+                          onChanged: (_) {
+                            if (_formError != null) setState(() => _formError = null);
+                          },
+                        ),
                         if (!_items[i].isExisting && _items.length > 1)
-                          GestureDetector(
-                            onTap: () => _removeDish(i),
-                            child: Text(
-                              'Remove',
-                              style: AppText.caption.copyWith(
-                                color: AppColors.error,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
+                          IconButton(
+                            onPressed: () => _removeDish(i),
+                            tooltip: 'Remove dish',
+                            icon: const Icon(Icons.delete_outline,
+                                size: 20, color: AppColors.textMuted),
+                          )
+                        else
+                          const SizedBox(width: AppSpacing.sm),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                    BffInput(
-                      label: 'Dish name',
-                      hint: 'e.g. Longsilog',
-                      controller: _items[i].nameCtrl,
-                      onChanged: (_) {
-                        if (_formError != null) setState(() => _formError = null);
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    BffInput(
-                      label: 'Price',
-                      hint: '75',
-                      prefixText: '₱ ',
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      controller: _items[i].priceCtrl,
-                      onChanged: (_) {
-                        if (_formError != null) setState(() => _formError = null);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            BffButton(
-              label: '+ Add dish',
-              kind: BffButtonKind.secondary,
-              onPressed: _addDish,
+                  ),
+              ],
             ),
+            const SizedBox(height: AppSpacing.md),
+            DashedAddButton(label: 'Add dish', onPressed: _addDish),
             if (_formError != null) ...[
               const SizedBox(height: AppSpacing.sm),
               BffErrorText(_formError!),
             ],
-            const SizedBox(height: AppSpacing.xl),
+            const SizedBox(height: AppSpacing.lg),
             BffButton(label: 'Continue', onPressed: _continueToReview),
           ],
         ),
@@ -355,6 +350,16 @@ class _UpdatePricesScreenState extends State<UpdatePricesScreen> {
     super.dispose();
   }
 
+  /// Display only: orange box when the typed price differs from the current one.
+  bool _priceDiffers(_MealRowControllers item) {
+    final priceNum = double.tryParse(item.priceCtrl.text.trim());
+    if (priceNum == null) return false;
+    final formatted = priceNum % 1 == 0
+        ? '₱${priceNum.toInt()}'
+        : '₱${priceNum.toStringAsFixed(2)}';
+    return formatted != item.currentPrice;
+  }
+
   void _continueToReview() {
     FocusScope.of(context).unfocus();
     final place = _place;
@@ -415,57 +420,52 @@ class _UpdatePricesScreenState extends State<UpdatePricesScreen> {
         body: ListView(
           padding: const EdgeInsets.all(AppSpacing.screenPadding),
           children: [
-            Text(
-              _place?.name ?? 'Establishment',
-              style: AppText.h3.copyWith(fontWeight: FontWeight.w700),
+            PlaceHeaderCard(
+              name: _place?.name ?? 'Establishment',
+              type: _place?.type ?? '',
+              address: _place?.address ?? '',
             ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Enter the updated prices for any meals that changed.',
-              style: AppText.body.copyWith(color: AppColors.textMuted),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            for (final item in _items) ...[
-              BffCard(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
+            const SizedBox(height: AppSpacing.md),
+            BffGroup(
+              children: [
+                for (final item in _items)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.lg,
+                      vertical: AppSpacing.md,
+                    ),
+                    child: Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            item.name,
-                            style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w600),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(item.name, style: AppText.body.copyWith(fontSize: 15)),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Current ${item.currentPrice ?? '—'}',
+                                style: AppText.caption.copyWith(fontSize: 13),
+                              ),
+                            ],
                           ),
                         ),
-                        Text(
-                          'Current: ${item.currentPrice ?? '—'}',
-                          style: AppText.caption,
+                        const SizedBox(width: AppSpacing.md),
+                        PriceBox(
+                          controller: item.priceCtrl,
+                          hint: (item.currentPrice ?? '').replaceAll('₱', ''),
+                          highlighted: _priceDiffers(item),
+                          onChanged: (_) => setState(() => _formError = null),
                         ),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                    BffInput(
-                      label: 'New price',
-                      hint: '70',
-                      prefixText: '₱ ',
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      controller: item.priceCtrl,
-                      onChanged: (_) {
-                        if (_formError != null) setState(() => _formError = null);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-            ],
+                  ),
+              ],
+            ),
             if (_formError != null) ...[
+              const SizedBox(height: AppSpacing.sm),
               BffErrorText(_formError!),
-              const SizedBox(height: AppSpacing.md),
             ],
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.lg),
             BffButton(label: 'Continue', onPressed: _continueToReview),
           ],
         ),
@@ -591,23 +591,19 @@ class _UpdateInfoScreenState extends State<UpdateInfoScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: AppColors.screen,
+        backgroundColor: AppColors.surface,
         appBar: const BffAppBar(title: 'Update info'),
         body: ListView(
           padding: const EdgeInsets.all(AppSpacing.screenPadding),
           children: [
-            Text(
-              _place?.name ?? 'Establishment',
-              style: AppText.h3.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Correct the address, operating hours, or phone number.',
-              style: AppText.body.copyWith(color: AppColors.textMuted),
+            PlaceHeaderCard(
+              name: _place?.name ?? 'Establishment',
+              type: _place?.type ?? '',
+              address: _place?.address ?? '',
             ),
             const SizedBox(height: AppSpacing.lg),
             BffInput(
-              label: 'Address / street',
+              label: 'Address',
               hint: 'e.g. P. Noval St., Sampaloc',
               controller: _addressCtrl,
               onChanged: (_) {
@@ -637,7 +633,7 @@ class _UpdateInfoScreenState extends State<UpdateInfoScreen> {
               const SizedBox(height: AppSpacing.sm),
               BffErrorText(_formError!),
             ],
-            const SizedBox(height: AppSpacing.xl),
+            const SizedBox(height: AppSpacing.lg),
             BffButton(label: 'Continue', onPressed: _continueToReview),
           ],
         ),
@@ -813,34 +809,35 @@ class _NewListingScreenState extends State<NewListingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pin = _pinnedLatLng;
+    final hasErrors = _nameError != null ||
+        _locationError != null ||
+        _pinError != null ||
+        _priceError != null;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: AppColors.screen,
+        backgroundColor: AppColors.surface,
         appBar: const BffAppBar(title: 'New establishment'),
         body: ListView(
           padding: const EdgeInsets.all(AppSpacing.screenPadding),
           children: [
+            if (hasErrors) ...[
+              const FormErrorBanner('Please complete all required fields.'),
+              const SizedBox(height: AppSpacing.lg),
+            ],
             BffInput(
-              label: 'Establishment name *',
-              hint: 'e.g. Lutong Bahay ni Lola',
+              label: 'Establishment name',
+              hint: 'e.g., Aling Nena’s Karinderya',
               controller: _nameCtrl,
               errorText: _nameError,
               onChanged: (_) {
                 if (_nameError != null) setState(() => _nameError = null);
               },
             ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'Type *',
-              style: AppText.caption.copyWith(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpacing.lg),
+            const ContributeSectionTitle('Type'),
+            const SizedBox(height: AppSpacing.sm),
             BffChipGroup(
               children: [
                 for (final type in _placeTypes)
@@ -851,10 +848,22 @@ class _NewListingScreenState extends State<NewListingScreen> {
                   ),
               ],
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.lg),
+            const ContributeSectionTitle('Location pin'),
+            const SizedBox(height: AppSpacing.sm),
+            MapPinTile(
+              pin: _pinnedLatLng,
+              hasError: _pinError != null,
+              onTap: _openPinPicker,
+            ),
+            if (_pinError != null) ...[
+              const SizedBox(height: 6),
+              BffErrorText(_pinError!),
+            ],
+            const SizedBox(height: AppSpacing.lg),
             BffInput(
-              label: 'Address / landmark near UST *',
-              hint: 'e.g. P. Noval St., Sampaloc',
+              label: 'Address',
+              hint: 'Street, barangay, city',
               controller: _locationCtrl,
               errorText: _locationError,
               onChanged: (_) {
@@ -862,68 +871,12 @@ class _NewListingScreenState extends State<NewListingScreen> {
               },
             ),
             const SizedBox(height: AppSpacing.md),
-            Text(
-              'Map pin *',
-              style: AppText.caption.copyWith(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const SizedBox(height: 6),
-            BffCard(
-              onTap: _openPinPicker,
-              borderColor: _pinError != null ? AppColors.error : AppColors.border,
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryLight,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.place_outlined,
-                      size: 20,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          pin == null ? 'Pin location on map' : 'Location pinned',
-                          style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          pin == null
-                              ? 'Tap to drop a pin near UST so it appears on Map'
-                              : '${pin.latitude.toStringAsFixed(5)}, ${pin.longitude.toStringAsFixed(5)} (Tap to adjust)',
-                          style: AppText.caption.copyWith(
-                            color: pin == null ? AppColors.textMuted : AppColors.primary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right, size: 20, color: AppColors.textMuted),
-                ],
-              ),
-            ),
-            if (_pinError != null) ...[
-              const SizedBox(height: 6),
-              BffErrorText(_pinError!),
-            ],
-            const SizedBox(height: AppSpacing.md),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: BffInput(
-                    label: 'Min price *',
+                    label: 'Min price',
                     hint: '35',
                     prefixText: '₱ ',
                     keyboardType: TextInputType.number,
@@ -936,7 +889,7 @@ class _NewListingScreenState extends State<NewListingScreen> {
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: BffInput(
-                    label: 'Max price *',
+                    label: 'Max price',
                     hint: '95',
                     prefixText: '₱ ',
                     keyboardType: TextInputType.number,
@@ -971,7 +924,7 @@ class _NewListingScreenState extends State<NewListingScreen> {
               hint: 'e.g. Adobo + Rice - ₱65',
               controller: _sampleDishCtrl,
             ),
-            const SizedBox(height: AppSpacing.xl),
+            const SizedBox(height: AppSpacing.lg),
             BffButton(label: 'Continue', onPressed: _continueToReview),
           ],
         ),

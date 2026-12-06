@@ -134,7 +134,7 @@ class ContributionDraft {
   final List<ContributionPayloadRow> rows;
   final String? establishmentId;
 
-  /// Non-null when editing and resubmitting a `changes_requested` entry (KE-14).
+  /// Non-null when editing and resubmitting a `changes_requested` entry (KE-12).
   final String? resubmitSubmissionId;
 
   bool get hasCurrentColumn => rows.any((r) => r.currentValue != null);
