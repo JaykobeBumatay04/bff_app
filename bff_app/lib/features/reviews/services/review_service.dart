@@ -21,6 +21,11 @@ class ReviewService {
 
   SupabaseClient get _client => Supabase.instance.client;
 
+  // Keeps newly attached photos visible in the list during the current session
+  // until a photo column and Storage bucket is added.
+  final Map<String, Uint8List> _sessionPhotosByReviewId = {};
+
+  /// Fetches the real establishment name from `public.establishments` by ID.
   Future<String> fetchPlaceName(String establishmentId, {String? fallbackName}) async {
     final key = establishmentId.trim();
     if (key.isEmpty) {
@@ -41,7 +46,6 @@ class ReviewService {
         return dbName;
       }
     } catch (_) {
-      // Fall back to route name if network fails
     }
 
     if (fallbackName != null && fallbackName.trim().isNotEmpty) {
@@ -50,7 +54,7 @@ class ReviewService {
     return 'Establishment';
   }
 
-  /// Fetches all reviews, newest first.
+  /// Fetches all reviews for [establishmentId] and joins `profiles(name)` via `user_id`
   Future<List<Review>> fetchReviews(String establishmentId) async {
     final key = establishmentId.trim();
     if (key.isEmpty) return const [];
@@ -58,13 +62,17 @@ class ReviewService {
     try {
       final rows = await _client
           .from('reviews')
-          .select('id, establishment_id, user_id, rating, comment, created_at, profiles(name, email)')
+          .select('id, establishment_id, user_id, rating, comment, created_at, profiles(name)')
           .eq('establishment_id', key)
           .order('created_at', ascending: false);
 
       final reviews = <Review>[];
       for (final item in rows) {
-        final parsed = Review.tryFromJson(item);
+        final reviewId = item['id']?.toString().trim() ?? '';
+        final parsed = Review.tryFromJson(
+          item,
+          cachedPhotoBytes: _sessionPhotosByReviewId[reviewId],
+        );
         if (parsed != null) {
           reviews.add(parsed);
         }
@@ -79,8 +87,7 @@ class ReviewService {
 
   Future<Review> submitReview({
     required String establishmentId,
-    required String userName,
-    required String userEmail,
+    required String fallbackUserName,
     required int rating,
     required String comment,
     Uint8List? photoBytes,
@@ -104,15 +111,25 @@ class ReviewService {
             'rating': rating.clamp(1, 5),
             'comment': comment.trim(),
           })
-          .select('id, establishment_id, user_id, rating, comment, created_at')
+          .select('id, establishment_id, user_id, rating, comment, created_at, profiles(name)')
           .single();
 
+      final newId = inserted['id']?.toString().trim() ?? '';
+      if (newId.isNotEmpty && photoBytes != null && photoBytes.isNotEmpty) {
+        _sessionPhotosByReviewId[newId] = photoBytes;
+      }
+
+      String joinedName = '';
+      final profile = inserted['profiles'];
+      if (profile is Map<String, dynamic>) {
+        joinedName = profile['name']?.toString().trim() ?? '';
+      }
+
       return Review(
-        id: inserted['id']?.toString() ?? '',
+        id: newId,
         establishmentId: key,
         userId: authUser.id,
-        userName: userName,
-        userEmail: userEmail,
+        userName: joinedName.isNotEmpty ? joinedName : fallbackUserName,
         rating: rating.clamp(1, 5),
         comment: comment.trim(),
         photoBytes: photoBytes,
