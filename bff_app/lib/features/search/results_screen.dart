@@ -35,7 +35,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
   }
 
   Future<void> _refreshCatalog() async {
-    await _controller.refreshCatalog();
+    await _controller.refreshCatalog(force: true);
     if (mounted) setState(() {});
   }
 
@@ -77,7 +77,10 @@ class _ResultsScreenState extends State<ResultsScreen> {
   @override
   Widget build(BuildContext context) {
     final query = _readQuery(context);
+    final places = _controller.searchEstablishments(query: query, filters: _filters);
     final meals = _controller.searchMeals(query: query, filters: _filters);
+    final totalCount = places.length + meals.length;
+    final hasNoResults = places.isEmpty && meals.isEmpty;
 
     return Scaffold(
       backgroundColor: AppColors.screen,
@@ -107,7 +110,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    _subtitle(query, meals.length),
+                    _subtitle(query, totalCount),
                     style: AppText.caption.copyWith(color: AppColors.textPrimary),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -125,7 +128,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
           ),
           const Divider(height: 1, thickness: 1, color: AppColors.border),
           Expanded(
-            child: meals.isEmpty
+            child: hasNoResults
                 ? Center(
                     child: SingleChildScrollView(
                       child: EmptyState(
@@ -143,26 +146,59 @@ class _ResultsScreenState extends State<ResultsScreen> {
                       ),
                     ),
                   )
-                : ListView.separated(
+                : ListView(
                     padding: const EdgeInsets.all(AppSpacing.screenPadding),
-                    itemCount: meals.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-                    itemBuilder: (context, index) {
-                      final meal = meals[index];
-                      return MealCard(
-                        mealName: meal.name,
-                        placeName: meal.placeName,
-                        price: meal.price,
-                        rating: meal.rating,
-                        distance: meal.distanceLabel.isEmpty ? null : meal.distanceLabel,
-                        imageUrl: meal.imageUrl,
-                        onTap: () => Navigator.pushNamed(
-                          context,
-                          Routes.establishment,
-                          arguments: meal.placeId,
+                    children: [
+                      if (places.isNotEmpty) ...[
+                        Text(
+                          'Places (${places.length})',
+                          style: AppText.h2,
                         ),
-                      );
-                    },
+                        const SizedBox(height: AppSpacing.md),
+                        for (final place in places) ...[
+                          PlaceCard(
+                            name: place.name,
+                            type: place.type,
+                            distance: place.distanceLabel.isEmpty ? null : place.distanceLabel,
+                            rating: place.rating,
+                            priceRange: place.priceRange.isEmpty ? null : place.priceRange,
+                            imageUrl: place.imageUrl,
+                            onTap: () => Navigator.pushNamed(
+                              context,
+                              Routes.establishment,
+                              arguments: place.id,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+                        if (meals.isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            'Meals (${meals.length})',
+                            style: AppText.h2,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+                      ],
+                      for (int i = 0; i < meals.length; i++) ...[
+                        MealCard(
+                          mealName: meals[i].name,
+                          placeName: meals[i].placeName,
+                          price: meals[i].price,
+                          rating: meals[i].rating,
+                          distance: meals[i].distanceLabel.isEmpty
+                              ? null
+                              : meals[i].distanceLabel,
+                          imageUrl: meals[i].imageUrl,
+                          onTap: () => Navigator.pushNamed(
+                            context,
+                            Routes.establishment,
+                            arguments: meals[i].placeId,
+                          ),
+                        ),
+                        if (i < meals.length - 1) const SizedBox(height: AppSpacing.md),
+                      ],
+                    ],
                   ),
           ),
         ],
