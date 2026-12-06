@@ -302,6 +302,237 @@ class PriceBox extends StatelessWidget {
   }
 }
 
+/// Labeled price field styled like BffInput. The ₱ prefix shows only once the
+/// field has a value (like the search budget pill), so the hint lines up with
+/// the left padding of other fields. [hasError] gives the red border only;
+/// the caller shows the message.
+class PesoInput extends StatefulWidget {
+  const PesoInput({
+    super.key,
+    required this.controller,
+    this.label,
+    this.hint,
+    this.hasError = false,
+    this.onChanged,
+    this.keyboardType = TextInputType.number,
+    this.showPeso = true,
+  });
+
+  final TextEditingController controller;
+  final String? label;
+  final String? hint;
+  final bool hasError;
+  final ValueChanged<String>? onChanged;
+  final TextInputType keyboardType;
+
+  /// False for a plain text field with the same look (e.g. dish name).
+  final bool showPeso;
+
+  @override
+  State<PesoInput> createState() => _PesoInputState();
+}
+
+class _PesoInputState extends State<PesoInput> {
+  late bool _hasText = widget.controller.text.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onText);
+  }
+
+  @override
+  void didUpdateWidget(PesoInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onText);
+      widget.controller.addListener(_onText);
+      _hasText = widget.controller.text.isNotEmpty;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onText);
+    super.dispose();
+  }
+
+  void _onText() {
+    final hasText = widget.controller.text.isNotEmpty;
+    if (hasText != _hasText) setState(() => _hasText = hasText);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final errorBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+      borderSide: const BorderSide(color: AppColors.error, width: 1.5),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.label != null) ...[
+          Text(
+            widget.label!,
+            style: AppText.caption.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w500),
+          ),
+          const SizedBox(height: 6),
+        ],
+        TextField(
+          controller: widget.controller,
+          keyboardType: widget.keyboardType,
+          onChanged: widget.onChanged,
+          style: AppText.body,
+          decoration: InputDecoration(
+            hintText: widget.hint,
+            // Null (not just hidden) while empty: a hidden prefix still takes space.
+            prefixText: widget.showPeso && _hasText ? '₱ ' : null,
+            enabledBorder: widget.hasError ? errorBorder : null,
+            focusedBorder: widget.hasError ? errorBorder : null,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tappable row: bold title, one-line summary below, chevron (KE-07 "More
+/// details"). [summary] null shows [placeholder] muted.
+class ContributeSummaryRow extends StatelessWidget {
+  const ContributeSummaryRow({
+    super.key,
+    required this.title,
+    required this.placeholder,
+    required this.onTap,
+    this.summary,
+  });
+
+  final String title;
+  final String placeholder;
+  final String? summary;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = this.summary;
+    return Material(
+      color: AppColors.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ContributeSectionTitle(title),
+                    const SizedBox(height: 2),
+                    Text(
+                      summary ?? placeholder,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.caption.copyWith(
+                        fontSize: 13,
+                        color: summary == null ? AppColors.textMuted : AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              const Icon(Icons.chevron_right, size: 20, color: AppColors.textMuted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Bottom sheet frame like Smart filters (RJ-06): drag handle, bold title,
+/// rounded top, lifts above the keyboard.
+Future<T?> showContributeSheet<T>(
+  BuildContext context, {
+  required String title,
+  required Widget child,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: false,
+    backgroundColor: AppColors.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(AppSpacing.radiusSheet)),
+    ),
+    builder: (ctx) {
+      return SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.screenPadding,
+            AppSpacing.md,
+            AppSpacing.screenPadding,
+            AppSpacing.lg + MediaQuery.of(ctx).viewInsets.bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Text(title, style: AppText.h2.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: AppSpacing.lg),
+              Flexible(child: SingleChildScrollView(child: child)),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// Button pinned to the bottom of a form screen, with a light top divider.
+class ContributeBottomBar extends StatelessWidget {
+  const ContributeBottomBar({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screenPadding,
+            AppSpacing.md,
+            AppSpacing.screenPadding,
+            AppSpacing.md,
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
 enum NoteTone { info, error, success }
 
 /// Tinted note card: icon + bold colored title + body (KE-12/13/14).

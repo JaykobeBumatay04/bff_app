@@ -95,14 +95,22 @@ class ContributionPayloadRow {
     this.currentValue,
     required this.submittedValue,
     this.changed = true,
+    this.dishes,
   });
 
   factory ContributionPayloadRow.fromJson(Map<String, dynamic> json) {
+    final rawDishes = json['dishes'];
     return ContributionPayloadRow(
       label: json['label']?.toString() ?? '',
       currentValue: json['current']?.toString(),
       submittedValue: json['submitted']?.toString() ?? '',
       changed: json['changed'] == true,
+      dishes: rawDishes is List
+          ? [
+              for (final d in rawDishes)
+                if (d is Map) DishEntry.fromJson(Map<String, dynamic>.from(d)),
+            ]
+          : null,
     );
   }
 
@@ -111,12 +119,76 @@ class ContributionPayloadRow {
         if (currentValue != null) 'current': currentValue,
         'submitted': submittedValue,
         'changed': changed,
+        if (dishes != null) 'dishes': [for (final d in dishes!) d.toJson()],
       };
 
   final String label;
   final String? currentValue;
   final String submittedValue;
   final bool changed;
+
+  /// Only on the new-listing "Dishes" row: structured name + price list.
+  final List<DishEntry>? dishes;
+}
+
+/// One dish in a new listing's "Dishes" row: `{"name": "...", "price": 65}`.
+class DishEntry {
+  const DishEntry({required this.name, required this.price});
+
+  factory DishEntry.fromJson(Map<String, dynamic> json) {
+    final raw = json['price'];
+    return DishEntry(
+      name: json['name']?.toString() ?? '',
+      price: raw is num ? raw.toDouble() : double.tryParse(raw?.toString() ?? '') ?? 0,
+    );
+  }
+
+  final String name;
+  final double price;
+
+  /// Whole prices go out as integers (65), others as decimals (65.5).
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'price': price % 1 == 0 ? price.toInt() : price,
+      };
+
+  /// "65" or "65.50", for the price field.
+  String get priceText => price % 1 == 0 ? price.toInt().toString() : price.toStringAsFixed(2);
+
+  /// "Adobo + Rice - ₱65", the existing best-selling meal format.
+  String get label => '$name - ₱$priceText';
+
+  /// "Adobo + Rice – ₱65", for showing on screen.
+  String get displayLabel => '$name – ₱$priceText';
+}
+
+/// Display-only helpers for payload rows (Review, Submission detail).
+/// The payload itself is never changed.
+extension ContributionRowsDisplay on List<ContributionPayloadRow> {
+  /// Drops "Sample dish" when there is also a "Dishes" row: it only repeats
+  /// the first dish (kept in the payload for older readers).
+  List<ContributionPayloadRow> withoutDuplicateSampleDish() {
+    final hasDishes = any((r) => r.label.trim().toLowerCase() == 'dishes');
+    if (!hasDishes) return this;
+    return where((r) => r.label.trim().toLowerCase() != 'sample dish').toList();
+  }
+}
+
+extension ContributionRowDisplay on ContributionPayloadRow {
+  /// "Dishes" shows one dish per line, from the structured list when present,
+  /// else from the "a; b" text. Other rows show their submitted value.
+  String get displayValue {
+    if (label.trim().toLowerCase() != 'dishes') return submittedValue;
+    final list = dishes;
+    if (list != null && list.isNotEmpty) {
+      return list.map((d) => d.displayLabel).join('\n');
+    }
+    return submittedValue
+        .split(';')
+        .map((s) => s.trim().replaceFirst(' - ₱', ' – ₱'))
+        .where((s) => s.isNotEmpty)
+        .join('\n');
+  }
 }
 
 /// Draft passed from KE-04/05/06/07 into KE-09 Review before submit.
@@ -456,6 +528,34 @@ class ContributeState extends ChangeNotifier {
     }
 
     await loadMySubmissions(force: true);
+  }
+
+  /// One of the signed-in user's submissions by id, as My submissions shows
+  /// it (cached list first, then Supabase). Null when it can't be found or
+  /// loaded.
+  Future<UserSubmission?> fetchSubmission(String id) async {
+    for (final s in _mySubmissions) {
+      if (s.id == id) return s;
+    }
+    if (!isSupabaseInitialized) return null;
+
+    final userId = supabase.auth.currentUser?.id;
+    if (userId == null) return null;
+
+    try {
+      final row = await supabase
+          .from('submissions')
+          .select(
+            'id, establishment_id, place_name, type, status, payload, admin_note, created_at',
+          )
+          .eq('id', id)
+          .eq('submitted_by', userId)
+          .maybeSingle();
+      return row == null ? null : UserSubmission.fromJson(Map<String, dynamic>.from(row));
+    } catch (e) {
+      debugPrint('Submission load error: $e');
+      return null;
+    }
   }
 
   /// Helper to resolve an EstablishmentOption by ID when editing a submission.

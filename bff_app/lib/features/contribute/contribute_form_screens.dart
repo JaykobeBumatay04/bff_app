@@ -650,6 +650,26 @@ class NewListingScreen extends StatefulWidget {
   State<NewListingScreen> createState() => _NewListingScreenState();
 }
 
+/// One "Add dish and price" row on KE-07.
+class _DishRowControllers {
+  _DishRowControllers({String name = '', String price = ''})
+      : nameCtrl = TextEditingController(text: name),
+        priceCtrl = TextEditingController(text: price);
+
+  final TextEditingController nameCtrl;
+  final TextEditingController priceCtrl;
+  String? nameError;
+  String? priceError;
+
+  bool get isBlank => nameCtrl.text.trim().isEmpty && priceCtrl.text.trim().isEmpty;
+  bool get hasError => nameError != null || priceError != null;
+
+  void dispose() {
+    nameCtrl.dispose();
+    priceCtrl.dispose();
+  }
+}
+
 class _NewListingScreenState extends State<NewListingScreen> {
   static const _placeTypes = ['Karinderya', 'Food stall', 'Small restaurant', 'Cafe / Drinks'];
   static const LatLng _ustCenter = LatLng(14.6091, 120.9896);
@@ -660,7 +680,7 @@ class _NewListingScreenState extends State<NewListingScreen> {
   final _maxPriceCtrl = TextEditingController();
   final _hoursCtrl = TextEditingController();
   final _contactCtrl = TextEditingController();
-  final _sampleDishCtrl = TextEditingController();
+  final List<_DishRowControllers> _dishes = [];
 
   String _selectedType = _placeTypes.first;
   String? _resubmitId;
@@ -684,6 +704,8 @@ class _NewListingScreenState extends State<NewListingScreen> {
       _nameCtrl.text = args.submission.placeName;
       double? parsedLat;
       double? parsedLng;
+      List<DishEntry>? savedDishes;
+      String? savedSampleDish;
 
       for (final row in args.submission.rows) {
         final key = row.label.toLowerCase();
@@ -699,8 +721,10 @@ class _NewListingScreenState extends State<NewListingScreen> {
           _hoursCtrl.text = row.submittedValue;
         } else if (key == 'contact') {
           _contactCtrl.text = row.submittedValue;
+        } else if (key == 'dishes' && row.dishes != null) {
+          savedDishes = row.dishes;
         } else if (key == 'sample dish') {
-          _sampleDishCtrl.text = row.submittedValue;
+          savedSampleDish = row.submittedValue;
         } else if (key == 'price range') {
           final nums = RegExp(r'\d+').allMatches(row.submittedValue).map((m) => m.group(0)!).toList();
           if (nums.isNotEmpty) _minPriceCtrl.text = nums.first;
@@ -710,6 +734,16 @@ class _NewListingScreenState extends State<NewListingScreen> {
 
       if (parsedLat != null && parsedLng != null) {
         _pinnedLatLng = LatLng(parsedLat, parsedLng);
+      }
+
+      // Rebuild dish rows: the "dishes" list when present, else the old
+      // single best-selling meal value.
+      if (savedDishes != null && savedDishes.isNotEmpty) {
+        for (final d in savedDishes) {
+          _dishes.add(_DishRowControllers(name: d.name, price: d.priceText));
+        }
+      } else if (savedSampleDish != null && savedSampleDish.trim().isNotEmpty) {
+        _dishes.add(_dishRowFromLegacy(savedSampleDish));
       }
     }
   }
@@ -722,8 +756,85 @@ class _NewListingScreenState extends State<NewListingScreen> {
     _maxPriceCtrl.dispose();
     _hoursCtrl.dispose();
     _contactCtrl.dispose();
-    _sampleDishCtrl.dispose();
+    for (final d in _dishes) {
+      d.dispose();
+    }
     super.dispose();
+  }
+
+  /// Splits an old best-selling meal ("Adobo + Rice - ₱65") into a dish row.
+  /// Free-form values go into the name as-is.
+  static _DishRowControllers _dishRowFromLegacy(String value) {
+    final text = value.trim();
+    final withPrice = RegExp(r'^(.*?)\s*-\s*₱\s*(\d+(?:\.\d+)?)$').firstMatch(text);
+    if (withPrice != null) {
+      return _DishRowControllers(name: withPrice.group(1)!, price: withPrice.group(2)!);
+    }
+    final priceOnly = RegExp(r'^₱\s*(\d+(?:\.\d+)?)$').firstMatch(text);
+    if (priceOnly != null) return _DishRowControllers(price: priceOnly.group(1)!);
+    return _DishRowControllers(name: text);
+  }
+
+  void _addDishRow() {
+    setState(() => _dishes.add(_DishRowControllers()));
+  }
+
+  void _removeDishRow(_DishRowControllers row) {
+    setState(() => _dishes.remove(row));
+    // Dispose after the row's fields have left the tree.
+    WidgetsBinding.instance.addPostFrameCallback((_) => row.dispose());
+  }
+
+  void _clearDishError(_DishRowControllers row) {
+    if (row.hasError) {
+      setState(() {
+        row.nameError = null;
+        row.priceError = null;
+      });
+    }
+  }
+
+  /// "8 AM – 9 PM · 0917 123 4567", or null when both are empty.
+  String? get _moreDetailsSummary {
+    final parts = [
+      _hoursCtrl.text.trim(),
+      _contactCtrl.text.trim(),
+    ].where((s) => s.isNotEmpty);
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  Future<void> _openMoreDetails() async {
+    FocusScope.of(context).unfocus();
+    await showContributeSheet<void>(
+      context,
+      title: 'More details',
+      child: Builder(
+        builder: (sheetContext) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            BffInput(
+              label: 'Opening hours',
+              hint: 'e.g. 7:00 AM – 8:00 PM',
+              controller: _hoursCtrl,
+              textInputAction: TextInputAction.next,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            BffInput(
+              label: 'Contact number',
+              hint: 'e.g. 0917 123 4567',
+              keyboardType: TextInputType.phone,
+              controller: _contactCtrl,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => Navigator.pop(sheetContext),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            BffButton(label: 'Done', onPressed: () => Navigator.pop(sheetContext)),
+          ],
+        ),
+      ),
+    );
+    // Refresh the summary however the sheet was closed.
+    if (mounted) setState(() {});
   }
 
   Future<void> _openPinPicker() async {
@@ -764,7 +875,26 @@ class _NewListingScreenState extends State<NewListingScreen> {
       priceErr = 'Enter a valid min and max price (e.g. 35 to 95)';
     }
 
-    if (nameErr != null || locErr != null || pinErr != null || priceErr != null) {
+    // Dish rows: blank rows are skipped; a filled row needs a name and a
+    // price that is a number > 0.
+    final dishes = <DishEntry>[];
+    var dishErrors = false;
+    for (final row in _dishes) {
+      row.nameError = null;
+      row.priceError = null;
+      if (row.isBlank) continue;
+      final dishName = row.nameCtrl.text.trim();
+      final dishPrice = double.tryParse(row.priceCtrl.text.trim());
+      if (dishName.isEmpty) row.nameError = 'Enter the dish name';
+      if (dishPrice == null || dishPrice <= 0) row.priceError = 'Enter a valid price (e.g. 65)';
+      if (row.hasError) {
+        dishErrors = true;
+      } else {
+        dishes.add(DishEntry(name: dishName, price: dishPrice!));
+      }
+    }
+
+    if (nameErr != null || locErr != null || pinErr != null || priceErr != null || dishErrors) {
       setState(() {
         _nameError = nameErr;
         _locationError = locErr;
@@ -791,8 +921,15 @@ class _NewListingScreenState extends State<NewListingScreen> {
         ContributionPayloadRow(label: 'Hours', submittedValue: _hoursCtrl.text.trim()),
       if (_contactCtrl.text.trim().isNotEmpty)
         ContributionPayloadRow(label: 'Contact', submittedValue: _contactCtrl.text.trim()),
-      if (_sampleDishCtrl.text.trim().isNotEmpty)
-        ContributionPayloadRow(label: 'Sample dish', submittedValue: _sampleDishCtrl.text.trim()),
+      // Kept for anything that reads the old single value: the first dish.
+      if (dishes.isNotEmpty)
+        ContributionPayloadRow(label: 'Sample dish', submittedValue: dishes.first.label),
+      if (dishes.isNotEmpty)
+        ContributionPayloadRow(
+          label: 'Dishes',
+          submittedValue: dishes.map((d) => d.label).join('; '),
+          dishes: dishes,
+        ),
     ];
 
     Navigator.pushNamed(
@@ -807,125 +944,183 @@ class _NewListingScreenState extends State<NewListingScreen> {
     );
   }
 
+  Widget _buildDishRow(_DishRowControllers row) {
+    final error = row.nameError ?? row.priceError;
+    return Padding(
+      key: ObjectKey(row),
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: PesoInput(
+                  showPeso: false,
+                  hint: 'Dish, e.g. Adobo + Rice',
+                  keyboardType: TextInputType.text,
+                  controller: row.nameCtrl,
+                  hasError: row.nameError != null,
+                  onChanged: (_) => _clearDishError(row),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              SizedBox(
+                width: 96,
+                child: PesoInput(
+                  hint: '65',
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  controller: row.priceCtrl,
+                  hasError: row.priceError != null,
+                  onChanged: (_) => _clearDishError(row),
+                ),
+              ),
+              IconButton(
+                onPressed: () => _removeDishRow(row),
+                tooltip: 'Remove dish',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.close, size: 20, color: AppColors.textMuted),
+              ),
+            ],
+          ),
+          if (error != null) ...[
+            const SizedBox(height: 6),
+            BffErrorText(error),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final hasErrors = _nameError != null ||
         _locationError != null ||
         _pinError != null ||
-        _priceError != null;
+        _priceError != null ||
+        _dishes.any((d) => d.hasError);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         backgroundColor: AppColors.surface,
         appBar: const BffAppBar(title: 'New establishment'),
-        body: ListView(
-          padding: const EdgeInsets.all(AppSpacing.screenPadding),
+        // Column (not bottomNavigationBar) so the resized body keeps
+        // Continue above the keyboard.
+        body: Column(
           children: [
-            if (hasErrors) ...[
-              const FormErrorBanner('Please complete all required fields.'),
-              const SizedBox(height: AppSpacing.lg),
-            ],
-            BffInput(
-              label: 'Establishment name',
-              hint: 'e.g., Aling Nena’s Karinderya',
-              controller: _nameCtrl,
-              errorText: _nameError,
-              onChanged: (_) {
-                if (_nameError != null) setState(() => _nameError = null);
-              },
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            const ContributeSectionTitle('Type'),
-            const SizedBox(height: AppSpacing.sm),
-            BffChipGroup(
-              children: [
-                for (final type in _placeTypes)
-                  BffChip(
-                    label: type,
-                    selected: _selectedType == type,
-                    onTap: () => setState(() => _selectedType = type),
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            const ContributeSectionTitle('Location pin'),
-            const SizedBox(height: AppSpacing.sm),
-            MapPinTile(
-              pin: _pinnedLatLng,
-              hasError: _pinError != null,
-              onTap: _openPinPicker,
-            ),
-            if (_pinError != null) ...[
-              const SizedBox(height: 6),
-              BffErrorText(_pinError!),
-            ],
-            const SizedBox(height: AppSpacing.lg),
-            BffInput(
-              label: 'Address',
-              hint: 'Street, barangay, city',
-              controller: _locationCtrl,
-              errorText: _locationError,
-              onChanged: (_) {
-                if (_locationError != null) setState(() => _locationError = null);
-              },
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: BffInput(
-                    label: 'Min price',
-                    hint: '35',
-                    prefixText: '₱ ',
-                    keyboardType: TextInputType.number,
-                    controller: _minPriceCtrl,
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screenPadding,
+                  AppSpacing.screenPadding,
+                  AppSpacing.screenPadding,
+                  AppSpacing.xl,
+                ),
+                children: [
+                  if (hasErrors) ...[
+                    const FormErrorBanner('Please complete all required fields.'),
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
+                  BffInput(
+                    label: 'Establishment name',
+                    hint: 'e.g., Aling Nena’s Karinderya',
+                    controller: _nameCtrl,
+                    errorText: _nameError,
                     onChanged: (_) {
-                      if (_priceError != null) setState(() => _priceError = null);
+                      if (_nameError != null) setState(() => _nameError = null);
                     },
                   ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: BffInput(
-                    label: 'Max price',
-                    hint: '95',
-                    prefixText: '₱ ',
-                    keyboardType: TextInputType.number,
-                    controller: _maxPriceCtrl,
+                  const SizedBox(height: AppSpacing.lg),
+                  const ContributeSectionTitle('Type'),
+                  const SizedBox(height: AppSpacing.sm),
+                  BffChipGroup(
+                    children: [
+                      for (final type in _placeTypes)
+                        BffChip(
+                          label: type,
+                          selected: _selectedType == type,
+                          onTap: () => setState(() => _selectedType = type),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  const ContributeSectionTitle('Location pin'),
+                  const SizedBox(height: AppSpacing.sm),
+                  MapPinTile(
+                    pin: _pinnedLatLng,
+                    hasError: _pinError != null,
+                    onTap: _openPinPicker,
+                  ),
+                  if (_pinError != null) ...[
+                    const SizedBox(height: 6),
+                    BffErrorText(_pinError!),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  BffInput(
+                    label: 'Address',
+                    hint: 'Street, barangay, city',
+                    controller: _locationCtrl,
+                    errorText: _locationError,
                     onChanged: (_) {
-                      if (_priceError != null) setState(() => _priceError = null);
+                      if (_locationError != null) setState(() => _locationError = null);
                     },
                   ),
-                ),
-              ],
+                  const SizedBox(height: AppSpacing.lg),
+
+                  // Menu & prices: price range (required) + optional dishes.
+                  const ContributeSectionTitle('Menu & prices'),
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: PesoInput(
+                          label: 'Min price',
+                          hint: '35',
+                          controller: _minPriceCtrl,
+                          hasError: _priceError != null,
+                          onChanged: (_) {
+                            if (_priceError != null) setState(() => _priceError = null);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: PesoInput(
+                          label: 'Max price',
+                          hint: '95',
+                          controller: _maxPriceCtrl,
+                          hasError: _priceError != null,
+                          onChanged: (_) {
+                            if (_priceError != null) setState(() => _priceError = null);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_priceError != null) ...[
+                    const SizedBox(height: 6),
+                    BffErrorText(_priceError!),
+                  ],
+                  const SizedBox(height: AppSpacing.md),
+                  for (final row in _dishes) _buildDishRow(row),
+                  DashedAddButton(label: 'Add dish and price', onPressed: _addDishRow),
+                  const SizedBox(height: AppSpacing.lg),
+
+                  // More details: optional fields in a bottom sheet.
+                  ContributeSummaryRow(
+                    title: 'More details (optional)',
+                    placeholder: 'Opening hours, contact number',
+                    summary: _moreDetailsSummary,
+                    onTap: _openMoreDetails,
+                  ),
+                ],
+              ),
             ),
-            if (_priceError != null) ...[
-              const SizedBox(height: 6),
-              BffErrorText(_priceError!),
-            ],
-            const SizedBox(height: AppSpacing.md),
-            BffInput(
-              label: 'Opening hours (optional)',
-              hint: 'e.g. 7:00 AM – 8:00 PM',
-              controller: _hoursCtrl,
+            ContributeBottomBar(
+              child: BffButton(label: 'Continue', onPressed: _continueToReview),
             ),
-            const SizedBox(height: AppSpacing.md),
-            BffInput(
-              label: 'Contact number (optional)',
-              hint: 'e.g. 0917 123 4567',
-              keyboardType: TextInputType.phone,
-              controller: _contactCtrl,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            BffInput(
-              label: 'Best-selling meal & price (optional)',
-              hint: 'e.g. Adobo + Rice - ₱65',
-              controller: _sampleDishCtrl,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            BffButton(label: 'Continue', onPressed: _continueToReview),
           ],
         ),
       ),
