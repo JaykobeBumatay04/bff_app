@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/app_state.dart';
 import '../../core/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/widgets/widgets.dart';
-import '../../data/sample_data.dart';
-import 'auth_service.dart';
+import '../home/home_controller.dart';
+import '../home/nearby_places_controller.dart';
+import '../home/notification_controller.dart';
 
 /// KB-05 Location permission, KB-06 Home (location on), KB-07 Home (location off).
 class HomeScreen extends StatefulWidget {
@@ -19,29 +19,44 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final _appState = AppState.instance;
+  final _home = HomeController.instance;
+  final _notifications = NotificationController.instance;
+  final _nearbyPlaces = NearbyPlacesController();
   bool _dialogOpen = false;
-
-  AuthUser? get _user => _appState.currentUser;
-
-  /// Key for per-user answers. Falls back to a shared key when nobody is
-  /// signed in (e.g. opening /home directly during development).
-  String get _userKey => _appState.userKey;
-
-  String get _firstName {
-    final name = _user?.name.trim() ?? '';
-    return name.isEmpty ? 'there' : name.split(RegExp(r'\s+')).first;
-  }
 
   @override
   void initState() {
     super.initState();
-    // KB-05: ask once per user, right after their first login.
-    if (_appState.locationAllowed(_userKey) == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _askLocation();
-      });
+    _initLocation();
+    // Loads notifications for the bell dot, after the first frame so the
+    // controller doesn't notify listeners mid-build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _notifications.load();
+    });
+  }
+
+  /// KB-05: ask once per user, right after their first login. A saved answer
+  /// (from an earlier session) skips the dialog.
+  Future<void> _initLocation() async {
+    await _home.restoreLocationAnswer();
+    if (!mounted) return;
+    if (_home.needsLocationPrompt) {
+      _askLocation();
+    } else {
+      _loadNearbyIfAllowed();
     }
+  }
+
+  @override
+  void dispose() {
+    _nearbyPlaces.dispose();
+    super.dispose();
+  }
+
+  /// Starts loading nearby places once the user has allowed location, so the
+  /// OS permission prompt never appears on top of the KB-05 dialog.
+  void _loadNearbyIfAllowed() {
+    if (!_home.needsLocationPrompt && _home.locationOn) _nearbyPlaces.load();
   }
 
   Future<void> _askLocation() async {
@@ -57,11 +72,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     _dialogOpen = false;
     if (!mounted) return;
-
-    final previous = _appState.locationAllowed(_userKey);
-    // Dismissing the first prompt counts as "Don't allow" so it isn't asked
-    // again; dismissing a re-prompt keeps the earlier answer.
-    _appState.setLocationAllowed(_userKey, allowed ?? previous ?? false);
+    _home.answerLocation(allowed);
+    _loadNearbyIfAllowed();
   }
 
   void _onTabTap(BffTab tab) {
@@ -84,10 +96,9 @@ class _HomeScreenState extends State<HomeScreen> {
         body: SafeArea(
           bottom: false,
           child: ListenableBuilder(
-            listenable: _appState,
+            listenable: Listenable.merge([_home, _notifications, _nearbyPlaces]),
             builder: (context, _) {
-              // Until the user answers, show the "on" layout behind the dialog.
-              final locationOn = _appState.locationAllowed(_userKey) ?? true;
+              final locationOn = _home.locationOn;
               return ListView(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.screenPadding,
@@ -97,9 +108,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 children: [
                   _Header(
-                    firstName: _firstName,
+                    firstName: _home.firstName,
+                    area: _home.currentArea,
                     locationOn: locationOn,
-                    hasUnread: _appState.showBellDot(_userKey),
+                    hasUnread: _notifications.bellDot,
                     onBellTap: () => Navigator.pushNamed(context, Routes.notifications),
                   ),
                   const SizedBox(height: AppSpacing.xl + AppSpacing.xs),
@@ -138,20 +150,43 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       const SizedBox(height: AppSpacing.lg),
-      for (final place in sampleNearbyPlaces) ...[
-        PlaceCard(
-          name: place.name,
-          type: place.type,
-          distance: place.distance,
-          rating: place.rating,
-          priceRange: place.priceRange,
-          imageUrl: place.imageUrl,
-          onTap: () => Navigator.pushNamed(context, Routes.establishment, arguments: place),
-        ),
-        const SizedBox(height: AppSpacing.md),
-      ],
+      if (_nearbyPlaces.isLoading)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+          child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+        )
+      else if (_nearbyPlaces.nearby.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+          child: Text(
+            'No places within 2 km of you yet.',
+            textAlign: TextAlign.center,
+            style: AppText.body.copyWith(color: AppColors.textMuted),
+          ),
+        )
+      else
+        for (final item in _nearbyPlaces.nearby) ...[
+          PlaceCard(
+            name: item.establishment.name,
+            type: item.establishment.type,
+            distance: item.formattedDistance,
+            rating: _ratingOf(item.establishment.rating, item.establishment.reviewCount),
+            priceRange: item.establishment.priceRange.isEmpty ? null : item.establishment.priceRange,
+            imageUrl: item.establishment.imageUrl,
+            onTap: () => Navigator.pushNamed(
+              context,
+              Routes.establishment,
+              arguments: item.establishment.id,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
     ];
   }
+
+  /// Unreviewed places come back with rating 0; show no stars rather than 0.
+  static double? _ratingOf(double rating, int reviewCount) =>
+      rating > 0 && reviewCount > 0 ? rating : null;
 
   /// KB-07
   List<Widget> _locationOff(BuildContext context) {
@@ -161,6 +196,7 @@ class _HomeScreenState extends State<HomeScreen> {
       Text('Browse by category', style: AppText.h2.copyWith(fontWeight: FontWeight.w700)),
       const SizedBox(height: AppSpacing.lg),
       _CategoryGrid(
+        categories: _home.categories,
         onTap: (category) => Navigator.pushNamed(context, Routes.category, arguments: category),
       ),
     ];
@@ -168,9 +204,16 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.firstName, required this.locationOn, required this.hasUnread, required this.onBellTap});
+  const _Header({
+    required this.firstName,
+    required this.area,
+    required this.locationOn,
+    required this.hasUnread,
+    required this.onBellTap,
+  });
 
   final String firstName;
+  final String area;
   final bool locationOn;
   final bool hasUnread;
   final VoidCallback onBellTap;
@@ -198,7 +241,7 @@ class _Header extends StatelessWidget {
                   const SizedBox(width: AppSpacing.xs),
                   Flexible(
                     child: Text(
-                      locationOn ? sampleCurrentArea : 'Location off',
+                      locationOn ? area : 'Location off',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: locationOn ? AppText.body : AppText.body.copyWith(color: AppColors.textMuted),
@@ -297,8 +340,9 @@ class _LocationOffBanner extends StatelessWidget {
 }
 
 class _CategoryGrid extends StatelessWidget {
-  const _CategoryGrid({required this.onTap});
+  const _CategoryGrid({required this.categories, required this.onTap});
 
+  final List<String> categories;
   final ValueChanged<String> onTap;
 
   static const Map<String, IconData> _icons = {
@@ -314,8 +358,8 @@ class _CategoryGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     const columns = 3;
     final rows = <List<String>>[
-      for (var i = 0; i < sampleCategories.length; i += columns)
-        sampleCategories.sublist(i, (i + columns).clamp(0, sampleCategories.length)),
+      for (var i = 0; i < categories.length; i += columns)
+        categories.sublist(i, (i + columns).clamp(0, categories.length)),
     ];
     return Column(
       children: [

@@ -1,73 +1,64 @@
 import 'package:flutter/foundation.dart';
 
 import '../data/sample_data.dart';
+import '../features/account/auth_controller.dart';
 import '../features/account/auth_service.dart';
+import '../features/home/home_controller.dart';
+import '../features/home/notification_controller.dart';
 
-/// Small in-memory app state shared across screens.
+/// Shared app state, kept for code that already uses it.
 ///
-/// Answers are kept per user (keyed by email) for the app session.
-/// Swap for shared_preferences / Supabase later to survive restarts.
+/// The logic now lives in [AuthController], [HomeController] and
+/// [NotificationController]; this class only forwards to them, and notifies
+/// its listeners whenever Home or Notifications state changes. New screens
+/// should read from those controllers directly.
 class AppState extends ChangeNotifier {
-  AppState._();
+  AppState._() {
+    _home.addListener(notifyListeners);
+    _notifications.addListener(notifyListeners);
+  }
 
   static final AppState instance = AppState._();
 
   /// Key used when nobody is signed in (e.g. opening a route directly
   /// during development).
-  static const String guestKey = '_guest';
+  static const String guestKey = AuthController.guestKey;
+
+  final AuthController _auth = AuthController();
+  HomeController get _home => HomeController.instance;
+  NotificationController get _notifications => NotificationController.instance;
 
   // ---- User ----
 
-  AuthUser? get currentUser => AuthService.instance.currentUser;
+  AuthUser? get currentUser => _auth.currentUser;
 
   /// Key for per-user state below.
-  String get userKey => currentUser?.email ?? guestKey;
+  String get userKey => _auth.userKey;
 
   /// Clears the signed-in user.
   Future<void> signOut() async {
-    await AuthService.instance.signOut();
+    await _auth.signOut();
     notifyListeners();
   }
 
   // ---- Location (KB-05) ----
 
-  final Map<String, bool> _locationAllowed = {};
-
   /// The user's answer to the location dialog, or null if never asked.
-  bool? locationAllowed(String userKey) => _locationAllowed[userKey];
+  bool? locationAllowed(String userKey) => _home.locationAllowed(userKey);
 
-  void setLocationAllowed(String userKey, bool allowed) {
-    if (_locationAllowed[userKey] == allowed) return;
-    _locationAllowed[userKey] = allowed;
-    notifyListeners();
-  }
+  void setLocationAllowed(String userKey, bool allowed) => _home.setLocationAllowed(userKey, allowed);
 
   // ---- Notifications (KB-08, KB-09) ----
 
-  /// Notification ids each user has opened.
-  final Map<String, Set<String>> _readNotifications = {};
+  List<AppNotification> notifications(String userKey) => _notifications.notifications(userKey);
 
-  /// Users who have visited the Notifications screen.
-  final Set<String> _notificationsVisited = {};
+  bool isUnread(String userKey, AppNotification notification) => _notifications.isUnread(userKey, notification);
 
-  List<AppNotification> notifications(String userKey) => sampleNotifications[userKey] ?? const [];
-
-  bool isUnread(String userKey, AppNotification notification) =>
-      notification.unread && !(_readNotifications[userKey]?.contains(notification.id) ?? false);
-
-  void markRead(String userKey, AppNotification notification) {
-    if (!isUnread(userKey, notification)) return;
-    (_readNotifications[userKey] ??= {}).add(notification.id);
-    notifyListeners();
-  }
+  void markRead(String userKey, AppNotification notification) => _notifications.markRead(userKey, notification);
 
   /// Whether Home's bell shows the dot: there is something unread and the
   /// user hasn't opened Notifications since.
-  bool showBellDot(String userKey) =>
-      !_notificationsVisited.contains(userKey) && notifications(userKey).any((n) => isUnread(userKey, n));
+  bool showBellDot(String userKey) => _notifications.showBellDot(userKey);
 
-  void markNotificationsVisited(String userKey) {
-    if (!_notificationsVisited.add(userKey)) return;
-    notifyListeners();
-  }
+  void markNotificationsVisited(String userKey) => _notifications.markNotificationsVisited(userKey);
 }
