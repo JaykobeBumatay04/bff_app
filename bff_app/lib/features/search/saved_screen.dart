@@ -10,8 +10,16 @@ import '../../data/supabase_client.dart';
 import 'search_controller.dart';
 import 'search_models.dart';
 import 'search_service.dart';
+import 'search_widgets.dart';
 
 enum _SavedTab { meals, places }
+
+const _listPadding = EdgeInsets.fromLTRB(
+  AppSpacing.screenPadding,
+  AppSpacing.md,
+  AppSpacing.screenPadding,
+  AppSpacing.xl,
+);
 
 /// RJ-11 Saved items (Meals & Places tabs) & RJ-12 No saved items yet.
 class SavedScreen extends StatefulWidget {
@@ -114,57 +122,55 @@ class _SavedScreenState extends State<SavedScreen> {
           final savedMeals = _controller.getSavedMeals();
           final savedPlaces = _controller.getSavedPlaces();
           final nothingSaved = savedMeals.isEmpty && savedPlaces.isEmpty;
+          final loading = (_isInitialLoading || _controller.isLoadingSaved) && nothingSaved;
 
-          if ((_isInitialLoading || _controller.isLoadingSaved) && nothingSaved) {
-            return const Center(
+          final Widget content;
+          if (loading) {
+            content = const Center(
               child: CircularProgressIndicator(color: AppColors.primary),
             );
-          }
-
-          if (nothingSaved) {
-            return Center(
-              child: SingleChildScrollView(
-                child: EmptyState(
-                  icon: Icons.bookmark_border,
-                  title: 'No saved items yet',
-                  message: 'Tap Save on a meal or place to keep it here.',
-                  buttonLabel: 'Find meals',
-                  onButton: () => Navigator.pushNamed(context, Routes.search),
-                ),
+          } else if (nothingSaved) {
+            content = SingleChildScrollView(
+              child: RjEmptyState(
+                icon: Icons.bookmark_border,
+                title: 'No saved items yet',
+                message: 'Tap Save on a meal or place to keep it here.',
+                buttonLabel: 'Find meals',
+                onButton: () => Navigator.pushNamed(context, Routes.search),
               ),
             );
+          } else {
+            content = _tab == _SavedTab.meals
+                ? _buildMealsList(savedMeals)
+                : _buildPlacesList(savedPlaces);
           }
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                color: AppColors.surface,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.screenPadding,
-                  vertical: AppSpacing.md,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screenPadding,
+                  AppSpacing.lg,
+                  AppSpacing.screenPadding,
+                  0,
                 ),
                 child: BffChipGroup(
                   children: [
-                    BffChip(
-                      label: 'Meals (${savedMeals.length})',
+                    RjChip(
+                      label: 'Meals',
                       selected: _tab == _SavedTab.meals,
                       onTap: () => setState(() => _tab = _SavedTab.meals),
                     ),
-                    BffChip(
-                      label: 'Places (${savedPlaces.length})',
+                    RjChip(
+                      label: 'Places',
                       selected: _tab == _SavedTab.places,
                       onTap: () => setState(() => _tab = _SavedTab.places),
                     ),
                   ],
                 ),
               ),
-              const Divider(height: 1, thickness: 1, color: AppColors.border),
-              Expanded(
-                child: _tab == _SavedTab.meals
-                    ? _buildMealsList(savedMeals)
-                    : _buildPlacesList(savedPlaces),
-              ),
+              Expanded(child: content),
             ],
           );
         },
@@ -174,26 +180,24 @@ class _SavedScreenState extends State<SavedScreen> {
 
   Widget _buildMealsList(List<Meal> meals) {
     if (meals.isEmpty) {
-      return Center(
-        child: SingleChildScrollView(
-          child: EmptyState(
-            icon: Icons.restaurant_outlined,
-            title: 'No saved meals',
-            message: 'Bookmark meals from any establishment menu to see them here.',
-            buttonLabel: 'Find meals',
-            onButton: () => Navigator.pushNamed(context, Routes.search),
-          ),
+      return SingleChildScrollView(
+        child: RjEmptyState(
+          icon: Icons.restaurant_outlined,
+          title: 'No saved meals',
+          message: 'Bookmark meals from any establishment menu to see them here.',
+          buttonLabel: 'Find meals',
+          onButton: () => Navigator.pushNamed(context, Routes.search),
         ),
       );
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.all(AppSpacing.screenPadding),
+      padding: _listPadding,
       itemCount: meals.length,
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
       itemBuilder: (context, index) {
         final meal = meals[index];
-        return MealCard(
+        return RjMealCard(
           mealName: meal.name,
           placeName: meal.placeName,
           price: meal.price,
@@ -205,8 +209,7 @@ class _SavedScreenState extends State<SavedScreen> {
             Routes.establishment,
             arguments: meal,
           ),
-          trailing: IconButton(
-            icon: const Icon(Icons.delete_outline, color: AppColors.textMuted),
+          trailing: RjTrashButton(
             tooltip: 'Remove saved meal',
             onPressed: () => _removeMeal(meal),
           ),
@@ -217,26 +220,24 @@ class _SavedScreenState extends State<SavedScreen> {
 
   Widget _buildPlacesList(List<EstablishmentDetail> places) {
     if (places.isEmpty) {
-      return Center(
-        child: SingleChildScrollView(
-          child: EmptyState(
-            icon: Icons.storefront_outlined,
-            title: 'No saved places',
-            message: 'Tap Save place on an establishment page to keep it here.',
-            buttonLabel: 'Explore nearby',
-            onButton: () => Navigator.pushReplacementNamed(context, Routes.home),
-          ),
+      return SingleChildScrollView(
+        child: RjEmptyState(
+          icon: Icons.storefront_outlined,
+          title: 'No saved places',
+          message: 'Tap Save place on an establishment page to keep it here.',
+          buttonLabel: 'Explore nearby',
+          onButton: () => Navigator.pushReplacementNamed(context, Routes.home),
         ),
       );
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.all(AppSpacing.screenPadding),
+      padding: _listPadding,
       itemCount: places.length,
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
       itemBuilder: (context, index) {
         final place = places[index];
-        return PlaceCard(
+        return RjPlaceCard(
           name: place.name,
           type: place.type,
           distance: place.distanceLabel.isEmpty ? null : place.distanceLabel,
@@ -248,8 +249,7 @@ class _SavedScreenState extends State<SavedScreen> {
             Routes.establishment,
             arguments: place,
           ),
-          trailing: IconButton(
-            icon: const Icon(Icons.delete_outline, color: AppColors.textMuted),
+          trailing: RjTrashButton(
             tooltip: 'Remove saved place',
             onPressed: () => _removePlace(place),
           ),
