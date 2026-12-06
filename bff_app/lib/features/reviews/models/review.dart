@@ -29,7 +29,7 @@ class Review {
 
   static Review? tryFromJson(
     Map<String, dynamic> json, {
-    Uint8List? cachedPhotoBytes,
+    String? resolvedPhotoUrl,
   }) {
     final id = json['id']?.toString().trim();
     final establishmentId = json['establishment_id']?.toString().trim();
@@ -40,10 +40,9 @@ class Review {
       return null;
     }
 
-    // Read joined name from profiles(name) via the user_id foreign key
     String profileName = '';
     final profile = json['profiles'];
-    if (profile is Map<String, dynamic>) {
+    if (profile is Map) {
       profileName = profile['name']?.toString().trim() ?? '';
     }
 
@@ -54,8 +53,7 @@ class Review {
       userName: profileName.isNotEmpty ? profileName : 'Thomasian',
       rating: rating.clamp(1, 5),
       comment: json['comment']?.toString() ?? '',
-      photoUrl: json['photo_url']?.toString().trim(),
-      photoBytes: cachedPhotoBytes,
+      photoUrl: resolvedPhotoUrl ?? json['photo_url']?.toString().trim(),
       createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ?? DateTime.now(),
     );
   }
