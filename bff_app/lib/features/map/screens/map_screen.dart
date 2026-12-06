@@ -47,6 +47,7 @@ class _MapScreenState extends State<MapScreen> {
   final fm.MapController _tileMapController = fm.MapController();
 
   bool _hasCenteredOnUser = false;
+  bool _isSearchSheetOpen = false;
 
   @override
   void initState() {
@@ -103,65 +104,19 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _openSearchSheet() async {
-    final controller = TextEditingController(text: _mapController.searchQuery);
-    await showBffSheet<void>(
-      context,
-      title: 'Filter nearby places',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: controller,
-            autofocus: true,
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: 'Search by name or street...',
-              prefixIcon: const Icon(Icons.search, color: AppColors.primary),
-              filled: true,
-              fillColor: AppColors.screen,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-            ),
-            onSubmitted: (value) {
-              _mapController.setSearchQuery(value);
-              Navigator.pop(context);
-            },
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              Expanded(
-                child: BffButton(
-                  label: 'Clear',
-                  kind: BffButtonKind.secondary,
-                  onPressed: () {
-                    _mapController.setSearchQuery('');
-                    Navigator.pop(context);
-                  },
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: BffButton(
-                  label: 'Apply',
-                  onPressed: () {
-                    _mapController.setSearchQuery(controller.text);
-                    Navigator.pop(context);
-                  },
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
+    if (_isSearchSheetOpen) return;
+    _isSearchSheetOpen = true;
+    try {
+      final query = await showBffSheet<String>(
+        context,
+        title: 'Filter nearby places',
+        child: _SearchPlacesSheet(initialQuery: _mapController.searchQuery),
+      );
+      if (!mounted || query == null) return;
+      _mapController.setSearchQuery(query);
+    } finally {
+      _isSearchSheetOpen = false;
+    }
   }
 
   void _openPlacesList() {
@@ -383,6 +338,95 @@ class _MapScreenState extends State<MapScreen> {
           },
         ),
       ),
+    );
+  }
+}
+
+class _SearchPlacesSheet extends StatefulWidget {
+  const _SearchPlacesSheet({required this.initialQuery});
+
+  final String initialQuery;
+
+  @override
+  State<_SearchPlacesSheet> createState() => _SearchPlacesSheetState();
+}
+
+class _SearchPlacesSheetState extends State<_SearchPlacesSheet> {
+  late final TextEditingController _controller;
+  late final FocusNode _focusNode;
+  bool _isClosing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialQuery);
+    _focusNode = FocusNode();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_isClosing && _focusNode.canRequestFocus) {
+        _focusNode.requestFocus();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _closeWithQuery(String query) {
+    if (_isClosing) return;
+    _isClosing = true;
+    _focusNode.unfocus();
+    Navigator.of(context).pop(query);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          controller: _controller,
+          focusNode: _focusNode,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            hintText: 'Search by name or street...',
+            prefixIcon: const Icon(Icons.search, color: AppColors.primary),
+            filled: true,
+            fillColor: AppColors.screen,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+          ),
+          onSubmitted: _closeWithQuery,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Row(
+          children: [
+            Expanded(
+              child: BffButton(
+                label: 'Clear',
+                kind: BffButtonKind.secondary,
+                onPressed: () => _closeWithQuery(''),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: BffButton(
+                label: 'Apply',
+                onPressed: () => _closeWithQuery(_controller.text),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

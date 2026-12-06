@@ -27,8 +27,8 @@ class PlacesListBottomSheet extends StatelessWidget {
     BuildContext context, {
     required MapController mapController,
     ValueChanged<NearbyEstablishment>? onSelectPlace,
-  }) {
-    return showModalBottomSheet<void>(
+  }) async {
+    final selected = await showModalBottomSheet<NearbyEstablishment>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
@@ -53,19 +53,21 @@ class PlacesListBottomSheet extends StatelessWidget {
         );
       },
     );
+
+    if (selected == null || !context.mounted) return;
+    if (onSelectPlace != null) {
+      onSelectPlace(selected);
+      return;
+    }
+    await Navigator.pushNamed(
+      context,
+      Routes.establishment,
+      arguments: selected,
+    );
   }
 
   void _handleItemTap(BuildContext context, NearbyEstablishment place) {
-    Navigator.pop(context);
-    if (onSelectPlace != null) {
-      onSelectPlace!(place);
-      return;
-    }
-    Navigator.pushNamed(
-      context,
-      Routes.establishment,
-      arguments: place,
-    );
+    Navigator.of(context).pop(place);
   }
 
   @override
@@ -125,93 +127,92 @@ class PlacesListBottomSheet extends StatelessWidget {
               ),
               const Divider(height: 1, color: AppColors.border),
               Expanded(
-                child: places.isEmpty
-                    ? ListView(
-                        controller: scrollController,
-                        children: const [
-                          EmptyState(
-                            icon: Icons.storefront_outlined,
-                            title: 'No places within 2 km',
-                            message:
-                                'No active establishments were found inside your 2 km radius.',
-                          ),
-                        ],
-                      )
-                    : ListView.separated(
-                        controller: scrollController,
-                        padding: const EdgeInsets.symmetric(
+                child: ListView.separated(
+                  controller: scrollController,
+                  padding: places.isEmpty
+                      ? EdgeInsets.zero
+                      : const EdgeInsets.symmetric(
                           vertical: AppSpacing.sm,
                         ),
-                        itemCount: places.length,
-                        separatorBuilder: (_, _) => const Divider(
+                  itemCount: places.isEmpty ? 1 : places.length,
+                  separatorBuilder: (_, _) => places.isEmpty
+                      ? const SizedBox.shrink()
+                      : const Divider(
                           height: 1,
                           indent: AppSpacing.screenPadding,
                           endIndent: AppSpacing.screenPadding,
                           color: AppColors.border,
                         ),
-                        itemBuilder: (context, index) {
-                          final place = places[index];
-                          final est = place.establishment;
-                          final distance = formatDistance(place.distanceMeters);
+                  itemBuilder: (context, index) {
+                    if (places.isEmpty) {
+                      return const EmptyState(
+                        icon: Icons.storefront_outlined,
+                        title: 'No places within 2 km',
+                        message:
+                            'No active establishments were found inside your 2 km radius.',
+                      );
+                    }
+                    final place = places[index];
+                    final est = place.establishment;
+                    final distance = formatDistance(place.distanceMeters);
 
-                          return InkWell(
-                            onTap: () => _handleItemTap(context, place),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.screenPadding,
-                                vertical: AppSpacing.md,
-                              ),
-                              child: Row(
+                    return InkWell(
+                      onTap: () => _handleItemTap(context, place),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.screenPadding,
+                          vertical: AppSpacing.md,
+                        ),
+                        child: Row(
+                          children: [
+                            PhotoBox(
+                              width: 56,
+                              height: 56,
+                              imageUrl: est.imageUrl,
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  PhotoBox(
-                                    width: 56,
-                                    height: 56,
-                                    imageUrl: est.imageUrl,
-                                  ),
-                                  const SizedBox(width: AppSpacing.md),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          est.name,
-                                          style: AppText.bodyMedium,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        if (est.address.isNotEmpty) ...[
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            est.address,
-                                            style: AppText.caption,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: AppSpacing.sm),
                                   Text(
-                                    distance,
-                                    style: AppText.caption.copyWith(
-                                      color: AppColors.primary,
-                                      fontWeight: FontWeight.w600,
+                                    est.name,
+                                    style: AppText.bodyMedium,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  if (est.address.isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      est.address,
+                                      style: AppText.caption,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                  ),
-                                  const SizedBox(width: AppSpacing.xs),
-                                  const Icon(
-                                    Icons.chevron_right,
-                                    size: 18,
-                                    color: AppColors.textMuted,
-                                  ),
+                                  ],
                                 ],
                               ),
                             ),
-                          );
-                        },
+                            const SizedBox(width: AppSpacing.sm),
+                            Text(
+                              distance,
+                              style: AppText.caption.copyWith(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            const Icon(
+                              Icons.chevron_right,
+                              size: 18,
+                              color: AppColors.textMuted,
+                            ),
+                          ],
+                        ),
                       ),
+                    );
+                  },
+                ),
               ),
             ],
           );
