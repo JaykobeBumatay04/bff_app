@@ -5,11 +5,11 @@ import 'package:flutter/material.dart';
 import '../../core/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
-import '../../core/theme/app_text.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/supabase_client.dart';
 import 'search_controller.dart';
 import 'search_service.dart';
+import 'search_widgets.dart';
 
 /// RJ-07 Category results (opened from Home when location is off).
 class CategoryScreen extends StatefulWidget {
@@ -55,58 +55,47 @@ class _CategoryScreenState extends State<CategoryScreen> {
     return Scaffold(
       backgroundColor: AppColors.screen,
       appBar: BffAppBar(title: category),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            color: AppColors.surface,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.screenPadding,
-              vertical: AppSpacing.md,
-            ),
-            child: Text(
-              '${meals.length} ${meals.length == 1 ? 'meal' : 'meals'} in $category',
-              style: AppText.caption.copyWith(color: AppColors.textPrimary),
-            ),
-          ),
-          const Divider(height: 1, thickness: 1, color: AppColors.border),
-          Expanded(
-            child: meals.isEmpty
-                ? Center(
-                    child: SingleChildScrollView(
-                      child: EmptyState(
-                        icon: Icons.restaurant_menu,
-                        title: 'No meals found',
-                        message: 'There are no meals listed under $category yet.',
-                        buttonLabel: 'Back to Home',
-                        onButton: () => Navigator.pop(context),
-                      ),
+      body: meals.isEmpty
+          ? SingleChildScrollView(
+              child: RjEmptyState(
+                icon: Icons.restaurant_menu,
+                title: 'No meals found',
+                message: 'There are no meals listed under $category yet.',
+                buttonLabel: 'Back to Home',
+                onButton: () => Navigator.pop(context),
+              ),
+            )
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screenPadding,
+                AppSpacing.lg,
+                AppSpacing.screenPadding,
+                AppSpacing.xl,
+              ),
+              children: [
+                Text(
+                  '${meals.length} ${meals.length == 1 ? 'meal' : 'meals'} in $category',
+                  style: rjMetaStyle,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                for (var i = 0; i < meals.length; i++) ...[
+                  RjMealCard(
+                    mealName: meals[i].name,
+                    placeName: meals[i].placeName,
+                    price: meals[i].price,
+                    rating: meals[i].rating,
+                    distance: meals[i].distanceLabel.isEmpty ? null : meals[i].distanceLabel,
+                    imageUrl: meals[i].imageUrl,
+                    onTap: () => Navigator.pushNamed(
+                      context,
+                      Routes.establishment,
+                      arguments: meals[i].placeId,
                     ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(AppSpacing.screenPadding),
-                    itemCount: meals.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-                    itemBuilder: (context, index) {
-                      final meal = meals[index];
-                      return MealCard(
-                        mealName: meal.name,
-                        placeName: meal.placeName,
-                        price: meal.price,
-                        rating: meal.rating,
-                        distance: meal.distanceLabel.isEmpty ? null : meal.distanceLabel,
-                        imageUrl: meal.imageUrl,
-                        onTap: () => Navigator.pushNamed(
-                          context,
-                          Routes.establishment,
-                          arguments: meal.placeId,
-                        ),
-                      );
-                    },
                   ),
-          ),
-        ],
-      ),
+                  if (i < meals.length - 1) const SizedBox(height: AppSpacing.md),
+                ],
+              ],
+            ),
     );
   }
 }
