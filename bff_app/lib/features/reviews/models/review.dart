@@ -39,13 +39,24 @@ class Review {
       return null;
     }
 
-    final rawName = json['user_name']?.toString().trim();
+    // Read joined profile info if returned by Supabase
+    final profile = json['profiles'];
+    String joinedName = '';
+    String joinedEmail = '';
+    if (profile is Map<String, dynamic>) {
+      joinedName = profile['name']?.toString().trim() ?? '';
+      joinedEmail = profile['email']?.toString().trim() ?? '';
+    }
+
+    final rawName = json['user_name']?.toString().trim() ?? joinedName;
+    final rawEmail = json['user_email']?.toString().trim() ?? joinedEmail;
+
     return Review(
       id: id,
       establishmentId: establishmentId,
       userId: json['user_id']?.toString().trim() ?? '',
-      userName: (rawName != null && rawName.isNotEmpty) ? rawName : 'Anonymous',
-      userEmail: json['user_email']?.toString().trim() ?? '',
+      userName: rawName.isNotEmpty ? rawName : 'Thomasian',
+      userEmail: rawEmail,
       rating: rating.clamp(1, 5),
       comment: json['comment']?.toString() ?? '',
       photoUrl: json['photo_url']?.toString(),
@@ -53,15 +64,10 @@ class Review {
     );
   }
 
-  Map<String, dynamic> toJson() => {
-    'id': id,
+  Map<String, dynamic> toInsertJson() => {
     'establishment_id': establishmentId,
     'user_id': userId,
-    'user_name': userName,
-    'user_email': userEmail,
     'rating': rating,
     'comment': comment,
-    if (photoUrl != null) 'photo_url': photoUrl,
-    'created_at': createdAt.toIso8601String(),
   };
 }

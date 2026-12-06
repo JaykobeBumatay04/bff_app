@@ -6,13 +6,14 @@ import '../../../data/place.dart';
 import '../models/review.dart';
 import '../services/review_service.dart';
 
+/// Holds review list state, selected photo, and form submission logic.
 class ReviewController extends ChangeNotifier {
   ReviewController({ReviewService? reviewService})
       : _reviewService = reviewService ?? ReviewService.instance;
 
   final ReviewService _reviewService;
 
-  String _placeId = 'p1';
+  String _placeId = '';
   String _placeName = 'Establishment';
   List<Review> _reviews = const [];
   XFile? _selectedPhoto;
@@ -43,11 +44,11 @@ class ReviewController extends ChangeNotifier {
   bool get hasLoaded => _hasLoaded;
   String? get errorMessage => _errorMessage;
 
-  /// True when loaded cleanly with zero reviews (CO-07).
+  /// True when loaded cleanly with zero reviews (CO-07)
   bool get isEmptyReviews =>
       !_isLoading && _hasLoaded && _errorMessage == null && _reviews.isEmpty;
 
-  /// Stores the photo picked by the UI screen inside the controller.
+  /// Stores the photo picked by the UI screen inside the controller
   Future<void> setSelectedPhoto(XFile? file) async {
     if (file == null) return;
     final bytes = await file.readAsBytes();
@@ -65,7 +66,7 @@ class ReviewController extends ChangeNotifier {
   }
 
   Future<void> loadFromRouteArgument(Object? arg) async {
-    String id = 'p1';
+    String id = '';
     String? name;
 
     if (arg is String && arg.trim().isNotEmpty) {
@@ -86,15 +87,22 @@ class ReviewController extends ChangeNotifier {
     await loadReviews(id, fallbackName: name);
   }
 
-  /// Loads reviews for [establishmentId]
+  /// Loads the establishment's real name and reviews from Supabase.
   Future<void> loadReviews(String establishmentId, {String? fallbackName}) async {
-    _placeId = establishmentId.trim().isEmpty ? 'p1' : establishmentId.trim();
-    _placeName = _reviewService.resolvePlaceName(_placeId, fallbackName: fallbackName);
+    _placeId = establishmentId.trim();
+    if (fallbackName != null && fallbackName.trim().isNotEmpty) {
+      _placeName = fallbackName.trim();
+    }
     _isLoading = true;
     _errorMessage = null;
     _notifySafe();
 
     try {
+      final resolvedName = await _reviewService.fetchPlaceName(
+        _placeId,
+        fallbackName: fallbackName,
+      );
+      _placeName = resolvedName;
       _reviews = await _reviewService.fetchReviews(_placeId);
       _hasLoaded = true;
     } on ReviewServiceException catch (e) {
@@ -107,7 +115,7 @@ class ReviewController extends ChangeNotifier {
     }
   }
 
-  /// Validates and submits a review using the logged in user's name & email
+  /// Validates and saves a new review to Supabase. Returns true if saved.
   Future<bool> submitReview({
     required int rating,
     required String comment,
