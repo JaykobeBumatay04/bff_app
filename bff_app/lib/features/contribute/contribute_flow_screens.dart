@@ -100,10 +100,19 @@ class _SelectEstablishmentScreenState extends State<SelectEstablishmentScreen> {
             Expanded(
               child: ListenableBuilder(
                 listenable: _state,
-                builder: (context, _) {
+                builder: (context, _) => BffFadeSwitcher(
+                  stateKey: _state.loadingEstablishments && _state.establishments.isEmpty ? 'loading' : 'list',
+                  child: Builder(builder: (context) {
                   if (_state.loadingEstablishments && _state.establishments.isEmpty) {
-                    return const Center(
-                      child: CircularProgressIndicator(color: AppColors.primary),
+                    return ListView(
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.screenPadding,
+                        0,
+                        AppSpacing.screenPadding,
+                        AppSpacing.xl,
+                      ),
+                      children: const [SkeletonListGroup(count: 5)],
                     );
                   }
 
@@ -156,7 +165,8 @@ class _SelectEstablishmentScreenState extends State<SelectEstablishmentScreen> {
                       ],
                     ),
                   );
-                },
+                  }),
+                ),
               ),
             ),
           ],
@@ -243,9 +253,26 @@ class _UpdateTypeScreenState extends State<UpdateTypeScreen> {
       child: Scaffold(
         backgroundColor: AppColors.screen,
         appBar: const BffAppBar(title: 'Update'),
-        body: _loading || place == null
-            ? const Center(
-                child: CircularProgressIndicator(color: AppColors.primary),
+        body: BffFadeSwitcher(
+          stateKey: _loading || place == null ? 'loading' : 'loaded',
+          child: _loading || place == null
+            ? ListView(
+                physics: const NeverScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(AppSpacing.screenPadding),
+                children: const [
+                  Shimmer(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SkeletonBox(height: 84, radius: AppSpacing.radiusMd),
+                        SizedBox(height: AppSpacing.lg),
+                        SkeletonLine(width: 220, height: 16),
+                        SizedBox(height: AppSpacing.md),
+                        SkeletonList(item: SkeletonListRow(), count: 3),
+                      ],
+                    ),
+                  ),
+                ],
               )
             : ListView(
                 padding: const EdgeInsets.all(AppSpacing.screenPadding),
@@ -289,6 +316,7 @@ class _UpdateTypeScreenState extends State<UpdateTypeScreen> {
                   ),
                 ],
               ),
+        ),
       ),
     );
   }

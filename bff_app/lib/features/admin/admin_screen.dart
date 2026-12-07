@@ -60,6 +60,11 @@ class _AdminScreenState extends State<AdminScreen> {
             final pending = _adminState.pendingCount;
             final waitingText =
                 pending == 1 ? '1 submission waiting' : '$pending submissions waiting';
+            // First load: nothing counted yet, so show skeleton stats, not zeros.
+            final firstLoad = _adminState.isLoading &&
+                pending == 0 &&
+                _adminState.approvedToday == 0 &&
+                _adminState.rejectedToday == 0;
 
             return RefreshIndicator(
               color: AppColors.primary,
@@ -87,33 +92,48 @@ class _AdminScreenState extends State<AdminScreen> {
                     BffErrorText(_adminState.error!),
                   ],
                   const SizedBox(height: AppSpacing.lg),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: _StatCard(
-                          count: pending,
-                          color: AppColors.primary,
-                          label: 'Pending',
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: _StatCard(
-                          count: _adminState.approvedToday,
-                          color: AppColors.secondary,
-                          label: 'Approved today',
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: _StatCard(
-                          count: _adminState.rejectedToday,
-                          color: AppColors.error,
-                          label: 'Rejected today',
-                        ),
-                      ),
-                    ],
+                  BffFadeSwitcher(
+                    stateKey: firstLoad ? 'loading' : 'stats',
+                    child: firstLoad
+                        ? const Shimmer(
+                            child: Row(
+                              children: [
+                                Expanded(child: _StatCardSkeleton()),
+                                SizedBox(width: AppSpacing.sm),
+                                Expanded(child: _StatCardSkeleton()),
+                                SizedBox(width: AppSpacing.sm),
+                                Expanded(child: _StatCardSkeleton()),
+                              ],
+                            ),
+                          )
+                        : Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: _StatCard(
+                                  count: pending,
+                                  color: AppColors.primary,
+                                  label: 'Pending',
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: _StatCard(
+                                  count: _adminState.approvedToday,
+                                  color: AppColors.secondary,
+                                  label: 'Approved today',
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: _StatCard(
+                                  count: _adminState.rejectedToday,
+                                  color: AppColors.error,
+                                  label: 'Rejected today',
+                                ),
+                              ),
+                            ],
+                          ),
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   Container(
@@ -179,6 +199,28 @@ class _AdminScreenState extends State<AdminScreen> {
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+/// Loading placeholder with the same size as [_StatCard].
+class _StatCardSkeleton extends StatelessWidget {
+  const _StatCardSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return const BffCard(
+      padding: EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(height: 4),
+          SkeletonLine(width: 28, height: 20),
+          SizedBox(height: 8),
+          SkeletonLine(width: 64, height: 10),
+          SizedBox(height: 4),
+        ],
       ),
     );
   }

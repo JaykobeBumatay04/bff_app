@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
 import 'app_text.dart';
+import 'app_transitions.dart';
 
 /// One theme for the whole app. Use Theme.of(context) or AppColors/AppText,
 /// never hard-coded colors or fonts.
@@ -30,6 +31,14 @@ class AppTheme {
 
     return base.copyWith(
       scaffoldBackgroundColor: AppColors.screen,
+      // Fade + slight slide for screens, fade for tabs and Login.
+      pageTransitionsTheme: bffPageTransitionsTheme,
+      // Soft, consistent press feedback on every InkWell (buttons, cards,
+      // rows, chips): a gentle ripple instead of the default sparkle.
+      splashFactory: InkRipple.splashFactory,
+      splashColor: AppColors.textPrimary.withValues(alpha: 0.06),
+      highlightColor: AppColors.textPrimary.withValues(alpha: 0.04),
+      hoverColor: AppColors.textPrimary.withValues(alpha: 0.03),
       textTheme: GoogleFonts.poppinsTextTheme(base.textTheme),
       appBarTheme: AppBarTheme(
         backgroundColor: AppColors.surface,

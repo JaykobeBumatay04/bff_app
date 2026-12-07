@@ -27,17 +27,25 @@ class _ResultsScreenState extends State<ResultsScreen> {
   final _controller = BffSearchController();
   SearchFilters _filters = SearchFilters.empty;
 
+  /// UI only: true while the first catalog refresh runs, so an empty list
+  /// shows skeletons instead of "No meals found".
+  bool _refreshing = false;
+
   @override
   void initState() {
     super.initState();
     if (SearchService.isConfigured || isSupabaseInitialized) {
+      _refreshing = true;
       unawaited(_refreshCatalog());
     }
   }
 
   Future<void> _refreshCatalog() async {
-    await _controller.refreshCatalog(force: true);
-    if (mounted) setState(() {});
+    try {
+      await _controller.refreshCatalog(force: true);
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
   }
 
   @override
@@ -82,6 +90,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
     final places = _controller.searchEstablishments(query: query, filters: _filters);
     final meals = _controller.searchMeals(query: query, filters: _filters);
     final hasNoResults = places.isEmpty && meals.isEmpty;
+    final loading = _refreshing && hasNoResults;
 
     final queryChips = <Widget>[
       if (query.craving.isNotEmpty) RjChip(label: query.craving, selected: true),
@@ -122,7 +131,28 @@ class _ResultsScreenState extends State<ResultsScreen> {
             ),
           ),
           Expanded(
-            child: hasNoResults
+            child: BffFadeSwitcher(
+              stateKey: loading
+                  ? 'loading'
+                  : hasNoResults
+                      ? 'empty'
+                      : 'list',
+              child: loading
+                ? ListView(
+                    physics: const NeverScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.screenPadding,
+                      AppSpacing.md,
+                      AppSpacing.screenPadding,
+                      AppSpacing.xl,
+                    ),
+                    children: const [
+                      SkeletonLine(width: 180, height: 12),
+                      SizedBox(height: AppSpacing.md),
+                      SkeletonList(item: SkeletonPlaceCard(), count: 5),
+                    ],
+                  )
+                : hasNoResults
                 ? SingleChildScrollView(
                     child: RjEmptyState(
                       icon: Icons.search,
@@ -193,6 +223,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                       ],
                     ],
                   ),
+            ),
           ),
         ],
       ),

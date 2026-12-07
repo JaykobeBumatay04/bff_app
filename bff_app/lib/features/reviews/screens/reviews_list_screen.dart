@@ -62,63 +62,95 @@ class _ReviewsListScreenState extends State<ReviewsListScreen> {
       body: ListenableBuilder(
         listenable: _controller,
         builder: (context, _) {
-          if (_controller.isLoading) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          if (_controller.errorMessage != null) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.xl),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_controller.errorMessage!, style: AppText.body),
-                    const SizedBox(height: AppSpacing.md),
-                    BffButton(
-                      label: 'Try again',
-                      expand: false,
-                      onPressed: () => _controller.loadReviews(
-                        _controller.placeId,
-                        fallbackName: _controller.placeName,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-
-          if (_controller.isEmptyReviews) {
-            return ReviewsEmptyView(
-              placeName: _controller.placeName,
-              onWriteReview: _openWriteReview,
-            );
-          }
-
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.screenPadding,
-              AppSpacing.screenPadding,
-              AppSpacing.screenPadding,
-              AppSpacing.xl,
-            ),
-            children: [
-              ReviewsPlaceName(_controller.placeName),
-              const SizedBox(height: AppSpacing.md),
-              RatingSummaryCard(reviews: _controller.reviews),
-              const SizedBox(height: AppSpacing.md),
-              BffButton(
-                label: 'Write a review',
-                icon: Icons.edit_outlined,
-                onPressed: _openWriteReview,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              for (final review in _controller.reviews) ReviewCard(review: review),
-            ],
-          );
+          final state = _controller.isLoading
+              ? 'loading'
+              : _controller.errorMessage != null
+                  ? 'error'
+                  : _controller.isEmptyReviews
+                      ? 'empty'
+                      : 'list';
+          return BffFadeSwitcher(stateKey: state, child: _body());
         },
       ),
+    );
+  }
+
+  Widget _body() {
+    if (_controller.isLoading) {
+      return ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.screenPadding),
+        children: const [
+          Shimmer(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SkeletonLine(width: 160, height: 12),
+                SizedBox(height: AppSpacing.md),
+                SkeletonBox(height: 134, radius: AppSpacing.radiusMd),
+                SizedBox(height: AppSpacing.md),
+                SkeletonBox(height: 46, radius: AppSpacing.radiusMd),
+                SizedBox(height: AppSpacing.xs),
+                SkeletonReviewItem(),
+                SkeletonReviewItem(),
+                SkeletonReviewItem(),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (_controller.errorMessage != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_controller.errorMessage!, style: AppText.body),
+              const SizedBox(height: AppSpacing.md),
+              BffButton(
+                label: 'Try again',
+                expand: false,
+                onPressed: () => _controller.loadReviews(
+                  _controller.placeId,
+                  fallbackName: _controller.placeName,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_controller.isEmptyReviews) {
+      return ReviewsEmptyView(
+        placeName: _controller.placeName,
+        onWriteReview: _openWriteReview,
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.screenPadding,
+        AppSpacing.screenPadding,
+        AppSpacing.screenPadding,
+        AppSpacing.xl,
+      ),
+      children: [
+        ReviewsPlaceName(_controller.placeName),
+        const SizedBox(height: AppSpacing.md),
+        RatingSummaryCard(reviews: _controller.reviews),
+        const SizedBox(height: AppSpacing.md),
+        BffButton(
+          label: 'Write a review',
+          icon: Icons.edit_outlined,
+          onPressed: _openWriteReview,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        for (final review in _controller.reviews) ReviewCard(review: review),
+      ],
     );
   }
 }

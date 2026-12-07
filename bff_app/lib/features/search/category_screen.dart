@@ -22,17 +22,25 @@ class CategoryScreen extends StatefulWidget {
 class _CategoryScreenState extends State<CategoryScreen> {
   final _controller = BffSearchController();
 
+  /// UI only: true while the first catalog refresh runs, so an empty list
+  /// shows skeletons instead of "No meals found".
+  bool _refreshing = false;
+
   @override
   void initState() {
     super.initState();
     if (SearchService.isConfigured || isSupabaseInitialized) {
+      _refreshing = true;
       unawaited(_refreshCatalog());
     }
   }
 
   Future<void> _refreshCatalog() async {
-    await _controller.refreshCatalog();
-    if (mounted) setState(() {});
+    try {
+      await _controller.refreshCatalog();
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
   }
 
   @override
@@ -51,11 +59,33 @@ class _CategoryScreenState extends State<CategoryScreen> {
   Widget build(BuildContext context) {
     final category = _readCategory(context);
     final meals = _controller.mealsByCategory(category);
+    final loading = _refreshing && meals.isEmpty;
 
     return Scaffold(
       backgroundColor: AppColors.screen,
       appBar: BffAppBar(title: category),
-      body: meals.isEmpty
+      body: BffFadeSwitcher(
+        stateKey: loading
+            ? 'loading'
+            : meals.isEmpty
+                ? 'empty'
+                : 'list',
+        child: loading
+          ? ListView(
+              physics: const NeverScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screenPadding,
+                AppSpacing.lg,
+                AppSpacing.screenPadding,
+                AppSpacing.xl,
+              ),
+              children: const [
+                SkeletonLine(width: 140, height: 12),
+                SizedBox(height: AppSpacing.md),
+                SkeletonList(item: SkeletonPlaceCard(), count: 5),
+              ],
+            )
+          : meals.isEmpty
           ? SingleChildScrollView(
               child: RjEmptyState(
                 icon: Icons.restaurant_menu,
@@ -96,6 +126,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
                 ],
               ],
             ),
+      ),
     );
   }
 }
