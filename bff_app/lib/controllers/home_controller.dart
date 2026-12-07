@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bff_app/core/utils/sample_data.dart';
 import 'package:bff_app/controllers/auth_controller.dart';
+import 'package:bff_app/controllers/location_controller.dart';
 
 /// Home's data: greeting name, the location answer and nearby places
 /// (KB-05, KB-06, KB-07).
@@ -29,10 +32,21 @@ class HomeController extends ChangeNotifier {
 
   String get _userKey => _auth.userKey;
 
-  /// First word of the user's name, or 'there' when it's unknown.
+  /// First word of the signed-in user's name, or their email's name part
+  /// when the profile has no name. Home only renders for a signed-in user.
   String get firstName {
-    final name = _auth.currentUser?.name.trim() ?? '';
-    return name.isEmpty ? 'there' : name.split(RegExp(r'\s+')).first;
+    final user = _auth.currentUser;
+    final name = user?.name.trim() ?? '';
+    if (name.isNotEmpty) return name.split(RegExp(r'\s+')).first;
+    return user?.email.split('@').first ?? '';
+  }
+
+  /// Forgets in-memory answers so the next restore reads storage again
+  /// (tests).
+  @visibleForTesting
+  void resetForTest() {
+    _locationAllowed.clear();
+    _restored.clear();
   }
 
   /// Reads the signed-in user's saved location answer, if any. Call (and
@@ -60,8 +74,20 @@ class HomeController extends ChangeNotifier {
   /// KB-05: ask once per user, right after their first login.
   bool get needsLocationPrompt => locationAllowed(_userKey) == null;
 
+  /// True when the signed-in user said yes in our location dialog.
+  bool get userAllowedLocation => locationAllowed(_userKey) == true;
+
+  LocationController get _location => LocationController.instance;
+
+  /// Session-wide device location; Home listens to it alongside this.
+  Listenable get location => _location;
+
   /// Until the user answers, Home shows the "on" layout behind the dialog.
-  bool get locationOn => locationAllowed(_userKey) ?? true;
+  ///
+  /// "Location off" only when the user said No in our dialog, or the browser
+  /// / OS refused getCurrentPosition and no position was found this session.
+  /// Permission checks, timeouts and errors never turn it off.
+  bool get locationOn => (locationAllowed(_userKey) ?? true) && !_location.isAccessDenied;
 
   /// Records the answer to the location dialog. Dismissing the first prompt
   /// ([allowed] is null) counts as "Don't allow" so it isn't asked again;
@@ -69,6 +95,10 @@ class HomeController extends ChangeNotifier {
   void answerLocation(bool? allowed) {
     final previous = locationAllowed(_userKey);
     setLocationAllowed(_userKey, allowed ?? previous ?? false);
+    // Saying yes again after the browser refused: ask the browser again.
+    if (allowed == true && _location.isAccessDenied) {
+      unawaited(_location.requestPermission());
+    }
   }
 
   String get currentArea => sampleCurrentArea;

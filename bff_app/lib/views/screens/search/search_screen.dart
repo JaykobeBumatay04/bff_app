@@ -10,7 +10,7 @@ import 'package:bff_app/core/theme/app_text.dart';
 import 'package:bff_app/views/widgets/widgets.dart';
 import 'package:bff_app/core/utils/sample_data.dart';
 import 'package:bff_app/controllers/notification_controller.dart';
-import 'package:bff_app/services/location_service.dart';
+import 'package:bff_app/controllers/location_controller.dart';
 import 'package:bff_app/controllers/search_controller.dart';
 import 'package:bff_app/models/search_models.dart';
 import 'package:bff_app/services/search_service.dart';
@@ -40,8 +40,10 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _showLocationOffBanner = false;
 
   String get _firstName {
-    final name = _appState.currentUser?.name.trim() ?? '';
-    return name.isEmpty ? 'there' : name.split(RegExp(r'\s+')).first;
+    final user = _appState.currentUser;
+    final name = user?.name.trim() ?? '';
+    if (name.isNotEmpty) return name.split(RegExp(r'\s+')).first;
+    return user?.email.split('@').first ?? '';
   }
 
   @override
@@ -123,7 +125,7 @@ class _SearchScreenState extends State<SearchScreen> {
     if (allowed == true) {
       _appState.setLocationAllowed(_appState.userKey, true);
       try {
-        await LocationService.instance.requestPermission();
+        await LocationController.instance.requestPermission();
       } catch (_) {
         // Ignore if native location provider is unavailable in tests.
       }

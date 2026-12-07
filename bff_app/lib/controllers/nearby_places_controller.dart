@@ -15,13 +15,29 @@ import 'package:bff_app/core/utils/distance_formatter.dart';
 ///
 /// Owned by the Home screen: create it in initState, call [load] once the
 /// user has allowed location, and dispose it with the screen.
+///
+/// Uses the session-wide [LocationController.instance] and keeps the last
+/// establishments list for the session, so coming back to Home shows the
+/// previous nearby list at once instead of starting over.
 class NearbyPlacesController extends ChangeNotifier {
   NearbyPlacesController({MapService? mapService, LocationController? locationController})
       : _mapService = mapService ?? MapService.instance,
-        _ownsLocationController = locationController == null,
-        _locationController = locationController ?? LocationController() {
+        _locationController = locationController ?? LocationController.instance {
     _locationController.addListener(_onLocationChanged);
+    final cached = _sessionEstablishments;
+    if (cached != null) {
+      _establishments = cached;
+      _isLoading = false;
+      _rebuild(notify: false);
+    }
   }
+
+  /// Establishments loaded earlier this session (null until the first load).
+  static List<EstablishmentLocationModel>? _sessionEstablishments;
+
+  /// Forgets the session's establishments (tests, or after logout).
+  @visibleForTesting
+  static void resetSessionCache() => _sessionEstablishments = null;
 
   /// Same point the Map centers on when the user's location is unknown
   /// (`_fallbackCenter` in map_screen.dart).
@@ -32,7 +48,6 @@ class NearbyPlacesController extends ChangeNotifier {
 
   final MapService _mapService;
   final LocationController _locationController;
-  final bool _ownsLocationController;
 
   List<EstablishmentLocationModel> _establishments = const [];
   List<NearbyEstablishment> _nearby = const [];
@@ -52,33 +67,55 @@ class NearbyPlacesController extends ChangeNotifier {
     if (_started) return;
     _started = true;
 
+    final cached = _sessionEstablishments;
+    if (cached != null) {
+      // Already showing the last list: refresh quietly, keep it on failure.
+      _rebuild();
+      unawaited(_loadLocation());
+      final fresh = await _loadEstablishments(fallback: cached);
+      if (_disposed) return;
+      _establishments = _sessionEstablishments = fresh;
+      _rebuild();
+      return;
+    }
+
     final results = await Future.wait<Object?>([
-      _loadEstablishments(),
+      _loadEstablishments(fallback: MapService.fallbackEstablishments),
       _loadLocation(),
     ]);
     if (_disposed) return;
-    _establishments = results[0]! as List<EstablishmentLocationModel>;
+    _establishments = _sessionEstablishments = results[0]! as List<EstablishmentLocationModel>;
     _isLoading = false;
     _rebuild();
   }
 
-  Future<List<EstablishmentLocationModel>> _loadEstablishments() async {
+  Future<List<EstablishmentLocationModel>> _loadEstablishments({
+    required List<EstablishmentLocationModel> fallback,
+  }) async {
     try {
       return await _mapService.fetchEstablishments().timeout(
             establishmentsTimeout,
-            onTimeout: () => MapService.fallbackEstablishments,
+            onTimeout: () => fallback,
           );
     } catch (_) {
-      return MapService.fallbackEstablishments;
+      return fallback;
     }
   }
 
+  /// Waits up to [locationTimeout] for a position. Returns at once when the
+  /// session already has one.
   Future<void> _loadLocation() async {
-    try {
-      await _locationController.initialize().timeout(locationTimeout);
-    } catch (_) {
-      // Timed out or failed: distances use [fallbackPosition] until a real fix arrives.
-    }
+    final done = Completer<void>();
+    final timer = Timer(locationTimeout, () {
+      if (!done.isCompleted) done.complete();
+    });
+    unawaited(_locationController.initialize().catchError((Object _) {}).whenComplete(() {
+      timer.cancel();
+      if (!done.isCompleted) done.complete();
+    }));
+    // Timed out or failed: distances use [fallbackPosition] until a real fix
+    // arrives; the last real position is never dropped.
+    await done.future;
   }
 
   LocationPosition get _position => _locationController.currentPosition ?? fallbackPosition;
@@ -88,7 +125,7 @@ class NearbyPlacesController extends ChangeNotifier {
     _rebuild();
   }
 
-  void _rebuild() {
+  void _rebuild({bool notify = true}) {
     final position = _position;
     final list = <NearbyEstablishment>[];
     for (final establishment in _establishments) {
@@ -107,14 +144,13 @@ class NearbyPlacesController extends ChangeNotifier {
     }
     list.sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
     _nearby = List.unmodifiable(list);
-    if (!_disposed) notifyListeners();
+    if (notify && !_disposed) notifyListeners();
   }
 
   @override
   void dispose() {
     _disposed = true;
     _locationController.removeListener(_onLocationChanged);
-    if (_ownsLocationController) _locationController.dispose();
     super.dispose();
   }
 }

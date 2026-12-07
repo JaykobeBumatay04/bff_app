@@ -59,7 +59,10 @@ class _AccountScreenState extends State<AccountScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Never null here: the route guard and AuthGate only build Account for
+    // a signed-in user.
     final user = _auth.currentUser;
+    if (user == null) return const SizedBox.shrink();
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
@@ -190,16 +193,20 @@ class _AccountRow extends StatelessWidget {
 class _ProfileCard extends StatelessWidget {
   const _ProfileCard({required this.user});
 
-  final AuthUser? user;
+  final AuthUser user;
 
+  /// The profile name, or the email's name part when the profile has none.
   String get _name {
-    final name = user?.name.trim() ?? '';
-    return name.isEmpty ? 'Guest' : name;
+    final name = user.name.trim();
+    if (name.isNotEmpty) return name;
+    final local = user.email.split('@').first;
+    return local.isEmpty ? user.email : local;
   }
 
   /// First letters of the first and last words, e.g. "Ana Santos" → "AS".
   String get _initials {
-    final words = _name.split(RegExp(r'\s+'));
+    final words = _name.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) return '?';
     final first = words.first.characters.first;
     final last = words.length > 1 ? words.last.characters.first : '';
     return (first + last).toUpperCase();
@@ -236,7 +243,7 @@ class _ProfileCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  user?.email ?? 'Not signed in',
+                  user.email,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppText.body.copyWith(color: AppColors.textMuted),
