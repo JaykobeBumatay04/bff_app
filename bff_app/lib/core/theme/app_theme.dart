@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'app_colors.dart';
-import 'app_text.dart';
-import 'app_transitions.dart';
+import 'package:bff_app/core/theme/app_colors.dart';
+import 'package:bff_app/core/theme/app_text.dart';
+import 'package:bff_app/core/theme/app_transitions.dart';
 
 /// One theme for the whole app. Use Theme.of(context) or AppColors/AppText,
 /// never hard-coded colors or fonts.

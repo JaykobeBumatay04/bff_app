@@ -1,12 +1,12 @@
 import 'package:flutter/widgets.dart';
 
-import '../features/account/kb_routes.dart';
-import '../features/admin/jd_routes.dart';
-import '../features/contribute/ke_routes.dart';
-import '../features/map/br_routes.dart';
-import '../features/reviews/co_routes.dart';
-import '../features/search/rj_routes.dart';
-import 'widgets/widget_gallery.dart';
+import 'package:bff_app/views/screens/account/kb_routes.dart';
+import 'package:bff_app/views/screens/admin/jd_routes.dart';
+import 'package:bff_app/views/screens/contribute/ke_routes.dart';
+import 'package:bff_app/views/screens/map/br_routes.dart';
+import 'package:bff_app/views/screens/reviews/co_routes.dart';
+import 'package:bff_app/views/screens/search/rj_routes.dart';
+import 'package:bff_app/views/widgets/widget_gallery.dart';
 
 /// Every route name in BFF. Error, empty and dialog states (e.g. KB-02,
 /// RJ-06) live inside these screens, not as separate routes.

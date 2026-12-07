@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../routes.dart';
+import 'package:bff_app/core/routes.dart';
 
 /// One page transition for every pushed screen, on every platform:
 /// - most screens: fade + slight slide up (250 ms, easeOutCubic);
