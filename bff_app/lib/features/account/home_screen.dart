@@ -62,14 +62,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _askLocation() async {
     if (_dialogOpen) return;
     _dialogOpen = true;
-    final allowed = await showBffDialog(
-      context,
-      icon: Icons.location_on_outlined,
-      title: 'Allow BFF to access this device’s location?',
-      message: 'We use it to show nearby karinderyas and center the map on you.',
-      cancelLabel: 'Don’t allow',
-      confirmLabel: 'Allow',
-    );
+    final allowed = await _showLocationDialog(context);
     _dialogOpen = false;
     if (!mounted) return;
     _home.answerLocation(allowed);
@@ -102,7 +95,7 @@ class _HomeScreenState extends State<HomeScreen> {
               return ListView(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.screenPadding,
-                  AppSpacing.xl,
+                  AppSpacing.lg,
                   AppSpacing.screenPadding,
                   AppSpacing.xl,
                 ),
@@ -114,14 +107,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     hasUnread: _notifications.bellDot,
                     onBellTap: () => Navigator.pushNamed(context, Routes.notifications),
                   ),
-                  const SizedBox(height: AppSpacing.xl + AppSpacing.xs),
+                  const SizedBox(height: AppSpacing.lg),
                   Text('What are you eating today?', style: AppText.body.copyWith(fontSize: 16, color: AppColors.textMuted)),
-                  const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.sm),
                   CombinedSearch(
                     onTapCraving: () => Navigator.pushNamed(context, Routes.search),
                     onTapBudget: () => Navigator.pushNamed(context, Routes.search),
                   ),
-                  const SizedBox(height: AppSpacing.xl),
+                  const SizedBox(height: AppSpacing.lg + AppSpacing.xs),
                   if (locationOn) ..._nearby(context) else ..._locationOff(context),
                 ],
               );
@@ -144,43 +137,52 @@ class _HomeScreenState extends State<HomeScreen> {
             onTap: () => _onTabTap(BffTab.map),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-              child: Text('See map', style: AppText.button.copyWith(color: AppColors.primary)),
+              child: Text('See map', style: AppText.button.copyWith(fontWeight: FontWeight.w700, color: AppColors.primary)),
             ),
           ),
         ],
       ),
-      const SizedBox(height: AppSpacing.lg),
-      if (_nearbyPlaces.isLoading)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
-          child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        )
-      else if (_nearbyPlaces.nearby.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-          child: Text(
-            'No places within 2 km of you yet.',
-            textAlign: TextAlign.center,
-            style: AppText.body.copyWith(color: AppColors.textMuted),
-          ),
-        )
-      else
-        for (final item in _nearbyPlaces.nearby) ...[
-          PlaceCard(
-            name: item.establishment.name,
-            type: item.establishment.type,
-            distance: item.formattedDistance,
-            rating: _ratingOf(item.establishment.rating, item.establishment.reviewCount),
-            priceRange: item.establishment.priceRange.isEmpty ? null : item.establishment.priceRange,
-            imageUrl: item.establishment.imageUrl,
-            onTap: () => Navigator.pushNamed(
-              context,
-              Routes.establishment,
-              arguments: item.establishment.id,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
+      // The "See map" tap padding already adds 4 below the subtitle.
+      const SizedBox(height: AppSpacing.md),
+      BffFadeSwitcher(
+        stateKey: _nearbyPlaces.isLoading
+            ? 'loading'
+            : _nearbyPlaces.nearby.isEmpty
+                ? 'empty'
+                : 'list',
+        child: _nearbyPlaces.isLoading
+            ? const SkeletonList(item: SkeletonPlaceCard(), count: 4)
+            : _nearbyPlaces.nearby.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                    child: Text(
+                      'No places within 2 km of you yet.',
+                      textAlign: TextAlign.center,
+                      style: AppText.body.copyWith(color: AppColors.textMuted),
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final item in _nearbyPlaces.nearby) ...[
+                        PlaceCard(
+                          name: item.establishment.name,
+                          type: item.establishment.type,
+                          distance: item.formattedDistance,
+                          rating: _ratingOf(item.establishment.rating, item.establishment.reviewCount),
+                          priceRange: item.establishment.priceRange.isEmpty ? null : item.establishment.priceRange,
+                          imageUrl: item.establishment.imageUrl,
+                          onTap: () => Navigator.pushNamed(
+                            context,
+                            Routes.establishment,
+                            arguments: item.establishment.id,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                    ],
+                  ),
+      ),
     ];
   }
 
@@ -192,15 +194,73 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Widget> _locationOff(BuildContext context) {
     return [
       _LocationOffBanner(onTap: _askLocation),
-      const SizedBox(height: AppSpacing.xl),
+      const SizedBox(height: AppSpacing.lg + AppSpacing.xs),
       Text('Browse by category', style: AppText.h2.copyWith(fontWeight: FontWeight.w700)),
-      const SizedBox(height: AppSpacing.lg),
+      const SizedBox(height: AppSpacing.lg + AppSpacing.xs),
       _CategoryGrid(
         categories: _home.categories,
         onTap: (category) => Navigator.pushNamed(context, Routes.category, arguments: category),
       ),
     ];
   }
+}
+
+/// KB-05 location dialog. Same behaviour as showBffDialog (true = Allow,
+/// false = Don't allow, null = dismissed), drawn locally to match the mockup:
+/// 64px icon circle, radius 20, bold title, 12 between title and message.
+Future<bool?> _showLocationDialog(BuildContext context) {
+  return showDialog<bool>(
+    context: context,
+    builder: (ctx) {
+      return Dialog(
+        backgroundColor: AppColors.surface,
+        insetPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppSpacing.radiusSheet)),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: const BoxDecoration(color: AppColors.primaryLight, shape: BoxShape.circle),
+                child: const Icon(Icons.location_on_outlined, size: 30, color: AppColors.primary),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'Allow BFF to access this device’s location?',
+                style: AppText.h3.copyWith(fontWeight: FontWeight.w700),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'We use it to show nearby karinderyas and center the map on you.',
+                style: AppText.body.copyWith(color: AppColors.textMuted),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Row(
+                children: [
+                  Expanded(
+                    child: BffButton(
+                      label: 'Don’t allow',
+                      kind: BffButtonKind.secondary,
+                      onPressed: () => Navigator.pop(ctx, false),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: BffButton(label: 'Allow', onPressed: () => Navigator.pop(ctx, true)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class _Header extends StatelessWidget {
@@ -222,7 +282,8 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final locationColor = locationOn ? AppColors.primary : AppColors.textMuted;
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      // KB-06: the bell is centred on the greeting + location block.
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
           child: Column(
@@ -234,7 +295,6 @@ class _Header extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: AppText.h1.copyWith(fontWeight: FontWeight.w700),
               ),
-              const SizedBox(height: AppSpacing.xs),
               Row(
                 children: [
                   Icon(Icons.location_on_outlined, size: 16, color: locationColor),
@@ -284,9 +344,10 @@ class _BellButton extends StatelessWidget {
               children: [
                 const Icon(Icons.notifications_none_outlined, size: 22, color: AppColors.textPrimary),
                 if (hasUnread)
+                  // Sits on the bell's top-right shoulder (KB-06).
                   Positioned(
-                    top: 9,
-                    right: 10,
+                    top: 11,
+                    right: 14,
                     child: Container(
                       width: 9,
                       height: 9,
@@ -316,18 +377,18 @@ class _LocationOffBanner extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md + 2),
+          padding: const EdgeInsets.all(AppSpacing.md),
           child: Row(
             children: [
-              const Icon(Icons.location_on_outlined, size: 18, color: AppColors.primary),
-              const SizedBox(width: AppSpacing.md + 2),
+              const Icon(Icons.location_on_outlined, size: 20, color: AppColors.primary),
+              const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Location is off', style: AppText.bodyMedium),
                     const SizedBox(height: 2),
-                    Text('Search above, or browse by category.', style: AppText.caption),
+                    Text('Search above, or browse by category.', style: AppText.caption.copyWith(fontSize: 13)),
                   ],
                 ),
               ),
@@ -408,7 +469,8 @@ class _CategoryTile extends StatelessWidget {
           children: [
             BffCard(
               onTap: onTap,
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+              // 18 + 44 + 18 = 80 tall, as in KB-07.
+              padding: const EdgeInsets.symmetric(vertical: 18),
               child: Center(
                 child: Container(
                   width: 44,
@@ -418,7 +480,7 @@ class _CategoryTile extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: 6),
             Text(label, style: AppText.body, maxLines: 1, overflow: TextOverflow.ellipsis),
           ],
         ),

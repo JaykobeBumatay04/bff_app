@@ -11,6 +11,7 @@ import '../../data/supabase_client.dart';
 import 'search_controller.dart';
 import 'search_models.dart';
 import 'search_service.dart';
+import 'search_widgets.dart';
 
 /// RJ-09 Establishment details & RJ-10 Save / unsave meals and places.
 class EstablishmentScreen extends StatefulWidget {
@@ -107,7 +108,7 @@ class _EstablishmentScreenState extends State<EstablishmentScreen> {
       if (!mounted) return;
       showBffToast(
         context,
-        saved ? 'Saved place to favorites' : 'Removed place from saved',
+        saved ? 'Saved to favorites' : 'Removed place from saved',
         icon: saved ? Icons.bookmark : Icons.bookmark_border,
       );
     } catch (_) {
@@ -139,14 +140,33 @@ class _EstablishmentScreenState extends State<EstablishmentScreen> {
     }
   }
 
+  /// Crossfades skeleton → details (or → "Place not found").
   @override
   Widget build(BuildContext context) {
+    return BffFadeSwitcher(
+      stateKey: _isLoading && _place == null
+          ? 'loading'
+          : _place == null
+              ? 'missing'
+              : 'place',
+      child: _buildPage(context),
+    );
+  }
+
+  Widget _buildPage(BuildContext context) {
     if (_isLoading && _place == null) {
-      return const Scaffold(
-        backgroundColor: AppColors.screen,
-        appBar: BffAppBar(title: 'Loading...'),
-        body: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
+      return Scaffold(
+        backgroundColor: AppColors.surface,
+        appBar: const BffAppBar(title: ''),
+        body: ListView(
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screenPadding,
+            AppSpacing.lg,
+            AppSpacing.screenPadding,
+            AppSpacing.xxl,
+          ),
+          children: const [SkeletonEstablishment()],
         ),
       );
     }
@@ -171,10 +191,9 @@ class _EstablishmentScreenState extends State<EstablishmentScreen> {
     }
 
     final menu = _menu;
-    final subtitleParts = [
-      if (place.type.trim().isNotEmpty) place.type.trim(),
+    final metaParts = [
       if (place.distanceLabel.trim().isNotEmpty) place.distanceLabel.trim(),
-      if (place.priceRange.trim().isNotEmpty) place.priceRange.trim(),
+      if (place.hours.trim().isNotEmpty) place.hours.trim(),
     ];
     final hasRating = place.rating != null && place.reviewCount > 0;
 
@@ -184,50 +203,54 @@ class _EstablishmentScreenState extends State<EstablishmentScreen> {
         final placeSaved = _controller.isPlaceSaved(place.id);
 
         return Scaffold(
-          backgroundColor: AppColors.screen,
-          appBar: BffAppBar(
-            title: place.name,
-            actions: [
-              IconButton(
-                icon: Icon(
-                  placeSaved ? Icons.bookmark : Icons.bookmark_border,
-                  color: placeSaved ? AppColors.primary : AppColors.textPrimary,
-                ),
-                tooltip: placeSaved ? 'Unsave place' : 'Save place',
-                onPressed: () => _togglePlace(place),
-              ),
-            ],
-          ),
+          backgroundColor: AppColors.surface,
+          appBar: const BffAppBar(title: ''),
           body: ListView(
-            padding: const EdgeInsets.all(AppSpacing.screenPadding),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screenPadding,
+              AppSpacing.lg,
+              AppSpacing.screenPadding,
+              AppSpacing.xxl,
+            ),
             children: [
               PhotoBox(
                 width: double.infinity,
-                height: 180,
+                height: 150,
                 imageUrl: place.imageUrl,
-                label: place.name,
+                label: 'Cover photo',
                 radius: AppSpacing.radiusMd,
               ),
               const SizedBox(height: AppSpacing.lg),
-              Text(place.name, style: AppText.h1),
-              if (subtitleParts.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  subtitleParts.join(' · '),
-                  style: AppText.body.copyWith(color: AppColors.textMuted),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.md),
+              Text(place.name, style: AppText.h1.copyWith(fontSize: 22, fontWeight: FontWeight.w700)),
+              const SizedBox(height: AppSpacing.sm),
               Row(
                 children: [
-                  StarRating(rating: hasRating ? place.rating! : 0, size: 16),
+                  StarRating(rating: hasRating ? place.rating! : 0, size: 18),
                   const SizedBox(width: AppSpacing.sm),
                   Text(
                     !hasRating
                         ? 'No reviews yet'
-                        : '${place.rating!.toStringAsFixed(1)} (${place.reviewCount} reviews)',
-                    style: AppText.bodyMedium,
+                        : '${place.rating!.toStringAsFixed(1)} · ${place.reviewCount} reviews',
+                    style: rjMetaStyle.copyWith(fontSize: 15),
                   ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: [
+                  if (place.type.trim().isNotEmpty) ...[
+                    RjChip(label: place.type.trim()),
+                    const SizedBox(width: AppSpacing.sm),
+                  ],
+                  if (metaParts.isNotEmpty)
+                    Expanded(
+                      child: Text(
+                        metaParts.join(' · '),
+                        style: rjMetaStyle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                 ],
               ),
               const SizedBox(height: AppSpacing.lg),
@@ -246,16 +269,62 @@ class _EstablishmentScreenState extends State<EstablishmentScreen> {
                   ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
-                    child: BffButton(
-                      label: placeSaved ? 'Saved' : 'Save place',
-                      icon: placeSaved ? Icons.bookmark : Icons.bookmark_border,
-                      kind: placeSaved ? BffButtonKind.primary : BffButtonKind.secondary,
+                    child: _SaveButton(
+                      saved: placeSaved,
                       onPressed: () => _togglePlace(place),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: AppSpacing.lg),
+              Text('Full menu', style: AppText.h2.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: AppSpacing.xs),
+              BffFadeSwitcher(
+                stateKey: _isLoadingMenu && menu.isEmpty
+                    ? 'loading'
+                    : menu.isEmpty
+                        ? 'empty'
+                        : 'menu',
+                child: _isLoadingMenu && menu.isEmpty
+                    ? const SkeletonMenuRows(count: 4)
+                    : menu.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                            child: Text('No menu items listed yet.', style: rjMetaStyle),
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < menu.length; i++) ...[
+                                _MenuRow(
+                                  meal: menu[i],
+                                  saved: _controller.isMealSaved(menu[i].id),
+                                  onToggleSave: () => _toggleMeal(menu[i]),
+                                ),
+                                if (i < menu.length - 1)
+                                  const Divider(height: 1, thickness: 1, color: AppColors.border),
+                              ],
+                            ],
+                          ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              BffGroup(
+                children: [
+                  BffListRow(
+                    icon: Icons.star_outline_rounded,
+                    title: 'Ratings & reviews',
+                    subtitle: !hasRating
+                        ? 'Be the first to leave a review'
+                        : 'See all ${place.reviewCount} reviews',
+                    onTap: () => Navigator.pushNamed(
+                      context,
+                      Routes.reviews,
+                      arguments: place.id,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
               BffGroup(
                 children: [
                   BffListRow(
@@ -284,65 +353,22 @@ class _EstablishmentScreenState extends State<EstablishmentScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: AppSpacing.lg),
-              BffGroup(
-                children: [
-                  BffListRow(
-                    icon: Icons.star_outline_rounded,
-                    title: 'Ratings & reviews',
-                    subtitle: !hasRating
-                        ? 'Be the first to leave a review'
-                        : '${place.rating!.toStringAsFixed(1)} average · ${place.reviewCount} reviews',
-                    onTap: () => Navigator.pushNamed(
-                      context,
-                      Routes.reviews,
-                      arguments: place.id,
-                    ),
-                  ),
-                  BffListRow(
-                    icon: Icons.edit_outlined,
-                    title: 'Suggest an update',
-                    subtitle: 'Update menu, prices, or business info',
-                    onTap: () => Navigator.pushNamed(
-                      context,
-                      Routes.updateType,
-                      arguments: place.id,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              Row(
-                children: [
-                  Text('Menu', style: AppText.h2),
-                  const Spacer(),
-                  Text(
-                    '${menu.length} ${menu.length == 1 ? 'item' : 'items'}',
-                    style: AppText.caption,
-                  ),
-                ],
-              ),
               const SizedBox(height: AppSpacing.md),
-              if (_isLoadingMenu && menu.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
-                  child: Center(
-                    child: CircularProgressIndicator(color: AppColors.primary),
+              Center(
+                child: TextButton.icon(
+                  onPressed: () => Navigator.pushNamed(
+                    context,
+                    Routes.updateType,
+                    arguments: place.id,
                   ),
-                )
-              else if (menu.isEmpty)
-                const BffCard(
-                  child: Text('No menu items listed yet.'),
-                )
-              else
-                for (final meal in menu) ...[
-                  _MenuItemCard(
-                    meal: meal,
-                    saved: _controller.isMealSaved(meal.id),
-                    onToggleSave: () => _toggleMeal(meal),
+                  style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: Text(
+                    'Suggest an update',
+                    style: AppText.button.copyWith(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.primary),
                   ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
+                ),
+              ),
             ],
           ),
         );
@@ -351,8 +377,49 @@ class _EstablishmentScreenState extends State<EstablishmentScreen> {
   }
 }
 
-class _MenuItemCard extends StatelessWidget {
-  const _MenuItemCard({
+/// RJ-09 "Save place" (orange outline) / RJ-10 "Saved" (light orange fill).
+class _SaveButton extends StatelessWidget {
+  const _SaveButton({required this.saved, required this.onPressed});
+
+  final bool saved;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: saved ? AppColors.primaryLight : AppColors.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        side: const BorderSide(color: AppColors.primary, width: 1.5),
+      ),
+      child: InkWell(
+        onTap: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(saved ? Icons.bookmark : Icons.bookmark_border, size: 18, color: AppColors.primary),
+              const SizedBox(width: AppSpacing.sm),
+              Flexible(
+                child: Text(
+                  saved ? 'Saved' : 'Save place',
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.button.copyWith(color: AppColors.primary),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// RJ-09 menu row: photo, name, green price, bookmark. Divided by thin lines.
+class _MenuRow extends StatelessWidget {
+  const _MenuRow({
     required this.meal,
     required this.saved,
     required this.onToggleSave,
@@ -364,28 +431,24 @@ class _MenuItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BffCard(
-      padding: const EdgeInsets.all(AppSpacing.md),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       child: Row(
         children: [
-          PhotoBox(width: 64, height: 64, imageUrl: meal.imageUrl),
+          PhotoBox(width: 56, height: 56, imageUrl: meal.imageUrl),
           const SizedBox(width: AppSpacing.md),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  meal.name,
-                  style: AppText.bodyMedium,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(meal.category, style: AppText.caption),
-                const SizedBox(height: 4),
-                Text('₱${formatPrice(meal.price)}', style: AppText.price),
-              ],
+            child: Text(
+              meal.name,
+              style: AppText.body.copyWith(fontSize: 15),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Text(
+            '₱${formatPrice(meal.price)}',
+            style: AppText.price.copyWith(fontWeight: FontWeight.w700),
           ),
           IconButton(
             icon: Icon(

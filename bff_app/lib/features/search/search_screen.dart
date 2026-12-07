@@ -10,10 +10,12 @@ import '../../core/theme/app_text.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/sample_data.dart';
 import '../../data/supabase_client.dart';
+import '../home/notification_controller.dart';
 import '../map/services/location_service.dart';
 import 'search_controller.dart';
 import 'search_models.dart';
 import 'search_service.dart';
+import 'search_widgets.dart';
 
 /// RJ-01 Craving active, RJ-02 Budget active, RJ-03 Budget error,
 /// RJ-04 Empty search with location off.
@@ -28,6 +30,7 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   final _appState = AppState.instance;
+  final _notifications = NotificationController.instance;
   final _controller = BffSearchController();
   final _cravingController = TextEditingController();
   final _budgetController = TextEditingController();
@@ -50,6 +53,10 @@ class _SearchScreenState extends State<SearchScreen> {
     if (SearchService.isConfigured || isSupabaseInitialized) {
       unawaited(_controller.refreshCatalog(force: true));
     }
+    // Bell dot, loaded after the first frame like Home does.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _notifications.load();
+    });
   }
 
   @override
@@ -129,39 +136,31 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final canGoBack = Navigator.canPop(context);
     return Scaffold(
       backgroundColor: AppColors.screen,
-      appBar: const BffAppBar(title: 'Search'),
       body: SafeArea(
         child: ListenableBuilder(
-          listenable: _appState,
+          listenable: Listenable.merge([_appState, _notifications]),
           builder: (context, _) {
             final locationOn = _appState.locationAllowed(_appState.userKey) ?? true;
             return ListView(
-              padding: const EdgeInsets.all(AppSpacing.screenPadding),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screenPadding,
+                AppSpacing.xl,
+                AppSpacing.screenPadding,
+                AppSpacing.xl,
+              ),
               children: [
-                Text(
-                  'Hi, $_firstName!',
-                  style: AppText.h1.copyWith(fontWeight: FontWeight.w700),
+                _Header(
+                  firstName: _firstName,
+                  locationOn: locationOn,
+                  area: sampleCurrentArea,
+                  hasUnread: _notifications.bellDot,
+                  onBack: canGoBack ? () => Navigator.maybePop(context) : null,
+                  onBellTap: () => Navigator.pushNamed(context, Routes.notifications),
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.location_on_outlined,
-                      size: 16,
-                      color: locationOn ? AppColors.primary : AppColors.textMuted,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      locationOn ? sampleCurrentArea : 'Location off',
-                      style: locationOn
-                          ? AppText.body
-                          : AppText.body.copyWith(color: AppColors.textMuted),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: AppSpacing.xl),
                 CombinedSearch(
                   active: _activeField,
                   craving: _cravingController.text.trim(),
@@ -179,33 +178,138 @@ class _SearchScreenState extends State<SearchScreen> {
                   }),
                   onSubmitted: _submitSearch,
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                if (_budgetError != null)
-                  BffErrorText(_budgetError!)
-                else if (_activeField == SearchField.craving)
-                  Text(
-                    'Type a food name or category, e.g., silog, rice meals.',
-                    style: AppText.caption,
-                  )
-                else if (_activeField == SearchField.budget)
-                  Text(
-                    'Budget per meal, in pesos.',
-                    style: AppText.caption,
-                  ),
-                const SizedBox(height: AppSpacing.lg),
                 if (_showLocationOffBanner) ...[
-                  _LocationOffCard(onOpenSettings: _openLocationPrompt),
+                  // RJ-04: the card takes the place of the hint and button.
                   const SizedBox(height: AppSpacing.lg),
+                  _LocationOffCard(onOpenSettings: _openLocationPrompt),
+                ] else ...[
+                  const SizedBox(height: AppSpacing.lg),
+                  if (_budgetError != null)
+                    _ErrorLine(_budgetError!)
+                  else if (_activeField == SearchField.craving)
+                    Text(
+                      'Type a food name or category, e.g., silog, rice meals.',
+                      style: _hintStyle,
+                    )
+                  else if (_activeField == SearchField.budget)
+                    Text('Budget per meal, in pesos.', style: _hintStyle),
+                  const SizedBox(height: AppSpacing.lg + AppSpacing.xs),
+                  BffButton(
+                    label: 'Search',
+                    icon: Icons.search,
+                    onPressed: _submitSearch,
+                  ),
                 ],
-                BffButton(
-                  label: 'Search',
-                  onPressed: _submitSearch,
-                ),
               ],
             );
           },
         ),
       ),
+    );
+  }
+}
+
+TextStyle get _hintStyle => AppText.body.copyWith(color: AppColors.textMuted);
+
+/// RJ-01 to RJ-04 header: greeting, location, bell. A small back arrow on
+/// the left keeps the screen escapable on web.
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.firstName,
+    required this.locationOn,
+    required this.area,
+    required this.hasUnread,
+    required this.onBellTap,
+    this.onBack,
+  });
+
+  final String firstName;
+  final bool locationOn;
+  final String area;
+  final bool hasUnread;
+  final VoidCallback onBellTap;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final locationColor = locationOn ? AppColors.primary : AppColors.textMuted;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (onBack != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: SizedBox(
+              width: 28,
+              height: 28,
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                iconSize: 22,
+                tooltip: 'Back',
+                icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+                onPressed: onBack,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Hi, $firstName!',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.h1.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Row(
+                children: [
+                  Icon(Icons.location_on_outlined, size: 16, color: locationColor),
+                  const SizedBox(width: AppSpacing.xs),
+                  Flexible(
+                    child: Text(
+                      locationOn ? area : 'Location off',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: locationOn
+                          ? AppText.body
+                          : AppText.body.copyWith(color: AppColors.textMuted),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        RjBellButton(hasUnread: hasUnread, onTap: onBellTap),
+      ],
+    );
+  }
+}
+
+/// RJ-03 error line: red info icon + 14 px red text.
+class _ErrorLine extends StatelessWidget {
+  const _ErrorLine(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 2),
+          child: Icon(Icons.info_outline, size: 16, color: AppColors.error),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(message, style: AppText.body.copyWith(color: AppColors.error)),
+        ),
+      ],
     );
   }
 }
@@ -246,7 +350,7 @@ class _LocationOffCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   'Turn on location to see nearby places, or type a craving to search.',
-                  style: AppText.bodyMedium,
+                  style: AppText.body.copyWith(fontSize: 15, height: 1.35),
                 ),
               ),
             ],

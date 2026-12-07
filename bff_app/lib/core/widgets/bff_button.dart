@@ -84,6 +84,9 @@ class BffButton extends StatelessWidget {
       ),
       child: InkWell(
         onTap: onPressed,
+        // Soft press tint: white on the orange fill, the button colour on outlines.
+        splashColor: (kind == BffButtonKind.primary ? Colors.white : fg).withValues(alpha: 0.16),
+        highlightColor: (kind == BffButtonKind.primary ? Colors.white : fg).withValues(alpha: 0.08),
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: small ? 14 : 16, vertical: small ? 8 : 12),
           child: content,

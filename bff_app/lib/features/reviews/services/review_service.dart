@@ -4,7 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/review.dart';
 
-/// Error thrown when [ReviewService] fails to load or save reviews
+/// Error thrown when [ReviewService] fails to load or save reviews.
 class ReviewServiceException implements Exception {
   const ReviewServiceException(this.message);
 
@@ -14,13 +14,56 @@ class ReviewServiceException implements Exception {
   String toString() => 'ReviewServiceException: $message';
 }
 
+/// Supabase-backed service for ratings & reviews.
 class ReviewService {
   ReviewService();
 
   static final ReviewService instance = ReviewService();
 
+  static const String photosBucket = 'photos';
+
   SupabaseClient get _client => Supabase.instance.client;
 
+  String? _publicPhotoUrl(String? storagePath) {
+    final clean = storagePath?.trim() ?? '';
+    if (clean.isEmpty) return null;
+    return _client.storage.from(photosBucket).getPublicUrl(clean);
+  }
+
+  Future<String> _uploadReviewPhoto({
+    required String establishmentId,
+    required String userId,
+    required Uint8List bytes,
+  }) async {
+    final storagePath = '$userId/${DateTime.now().millisecondsSinceEpoch}.jpg';
+
+    try {
+      await _client.storage.from(photosBucket).uploadBinary(
+            storagePath,
+            bytes,
+            fileOptions: const FileOptions(
+              contentType: 'image/jpeg',
+              upsert: true,
+            ),
+          );
+
+      await _client.from('photos').insert({
+        'establishment_id': establishmentId,
+        'uploaded_by': userId,
+        'storage_path': storagePath,
+      });
+
+      return storagePath;
+    } on StorageException catch (e) {
+      throw ReviewServiceException('Photo upload failed: ${e.message}');
+    } on PostgrestException catch (e) {
+      throw ReviewServiceException('Could not save photo record: ${e.message}');
+    } catch (_) {
+      throw const ReviewServiceException('Could not upload photo. Please try again.');
+    }
+  }
+
+  /// Fetches the real establishment name from `public.establishments` by ID.
   Future<String> fetchPlaceName(String establishmentId, {String? fallbackName}) async {
     final key = establishmentId.trim();
     if (key.isEmpty) {
@@ -41,7 +84,6 @@ class ReviewService {
         return dbName;
       }
     } catch (_) {
-      // Fall back to route name if network fails
     }
 
     if (fallbackName != null && fallbackName.trim().isNotEmpty) {
@@ -50,7 +92,7 @@ class ReviewService {
     return 'Establishment';
   }
 
-  /// Fetches all reviews, newest first.
+  /// Fetches reviews for [establishmentId] and attaches matching photos from `public.photos`.
   Future<List<Review>> fetchReviews(String establishmentId) async {
     final key = establishmentId.trim();
     if (key.isEmpty) return const [];
@@ -58,17 +100,61 @@ class ReviewService {
     try {
       final rows = await _client
           .from('reviews')
-          .select('id, establishment_id, user_id, rating, comment, created_at, profiles(name, email)')
+          .select('id, establishment_id, user_id, rating, comment, created_at, profiles(name)')
           .eq('establishment_id', key)
           .order('created_at', ascending: false);
 
+      List<dynamic> photoRows = [];
+      try {
+        photoRows = await _client
+            .from('photos')
+            .select('id, uploaded_by, storage_path, created_at')
+            .eq('establishment_id', key)
+            .order('created_at', ascending: false);
+      } catch (_) {}
+
+      final usedPhotoIds = <String>{};
       final reviews = <Review>[];
+
       for (final item in rows) {
-        final parsed = Review.tryFromJson(item);
+        final reviewUserId = item['user_id']?.toString().trim() ?? '';
+        final reviewCreatedAt = DateTime.tryParse(item['created_at']?.toString() ?? '');
+        String? matchedPath;
+
+        if (reviewUserId.isNotEmpty && reviewCreatedAt != null) {
+          String? bestPhotoId;
+          Duration? bestDiff;
+
+          for (final photo in photoRows) {
+            final photoId = photo['id']?.toString().trim() ?? '';
+            if (photoId.isEmpty || usedPhotoIds.contains(photoId)) continue;
+            if (photo['uploaded_by']?.toString().trim() != reviewUserId) continue;
+
+            final photoCreatedAt = DateTime.tryParse(photo['created_at']?.toString() ?? '');
+            if (photoCreatedAt == null) continue;
+
+            final diff = photoCreatedAt.difference(reviewCreatedAt).abs();
+            if (diff <= const Duration(minutes: 2) && (bestDiff == null || diff < bestDiff)) {
+              bestDiff = diff;
+              bestPhotoId = photoId;
+              matchedPath = photo['storage_path']?.toString().trim();
+            }
+          }
+
+          if (bestPhotoId != null) {
+            usedPhotoIds.add(bestPhotoId);
+          }
+        }
+
+        final parsed = Review.tryFromJson(
+          item,
+          resolvedPhotoUrl: _publicPhotoUrl(matchedPath),
+        );
         if (parsed != null) {
           reviews.add(parsed);
         }
       }
+
       return reviews;
     } on PostgrestException catch (e) {
       throw ReviewServiceException(e.message);
@@ -77,10 +163,11 @@ class ReviewService {
     }
   }
 
+  /// Uploads optional photo to `'photos'`, inserts review into `public.reviews`,
+  /// and returns the saved [Review].
   Future<Review> submitReview({
     required String establishmentId,
-    required String userName,
-    required String userEmail,
+    required String fallbackUserName,
     required int rating,
     required String comment,
     Uint8List? photoBytes,
@@ -95,6 +182,15 @@ class ReviewService {
       throw const ReviewServiceException('Please sign in to submit a review.');
     }
 
+    String? storagePath;
+    if (photoBytes != null && photoBytes.isNotEmpty) {
+      storagePath = await _uploadReviewPhoto(
+        establishmentId: key,
+        userId: authUser.id,
+        bytes: photoBytes,
+      );
+    }
+
     try {
       final inserted = await _client
           .from('reviews')
@@ -104,17 +200,23 @@ class ReviewService {
             'rating': rating.clamp(1, 5),
             'comment': comment.trim(),
           })
-          .select('id, establishment_id, user_id, rating, comment, created_at')
+          .select('id, establishment_id, user_id, rating, comment, created_at, profiles(name)')
           .single();
 
+      String joinedName = '';
+      final profile = inserted['profiles'];
+      if (profile is Map) {
+        joinedName = profile['name']?.toString().trim() ?? '';
+      }
+
       return Review(
-        id: inserted['id']?.toString() ?? '',
+        id: inserted['id']?.toString().trim() ?? '',
         establishmentId: key,
         userId: authUser.id,
-        userName: userName,
-        userEmail: userEmail,
+        userName: joinedName.isNotEmpty ? joinedName : fallbackUserName,
         rating: rating.clamp(1, 5),
         comment: comment.trim(),
+        photoUrl: _publicPhotoUrl(storagePath),
         photoBytes: photoBytes,
         createdAt: DateTime.tryParse(inserted['created_at']?.toString() ?? '') ?? DateTime.now(),
       );

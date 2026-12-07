@@ -7,6 +7,7 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/widgets/widgets.dart';
 import 'contribute_state.dart';
+import 'contribute_widgets.dart';
 
 /// KE-01 Contribute.
 class ContributeScreen extends StatelessWidget {
@@ -22,50 +23,23 @@ class ContributeScreen extends StatelessWidget {
         body: ListView(
           padding: const EdgeInsets.all(AppSpacing.screenPadding),
           children: [
-            Text(
-              'What would you like to do?',
-              style: AppText.h2.copyWith(fontWeight: FontWeight.w700),
+            const ContributeHeading(
+              title: 'What would you like to do?',
+              subtitle: 'Nothing goes public until an admin approves it.',
             ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Help fellow students find budget-friendly meals near campus.',
-              style: AppText.body.copyWith(color: AppColors.textMuted),
+            const SizedBox(height: AppSpacing.lg),
+            ContributeOptionCard(
+              icon: Icons.add,
+              title: 'Add a new establishment',
+              subtitle: 'A karinderya, food stall or small restaurant not in BFF yet',
+              onTap: () => Navigator.pushNamed(context, Routes.newListing),
             ),
-            const SizedBox(height: AppSpacing.xl),
-            BffGroup(
-              children: [
-                BffListRow(
-                  icon: Icons.add_business_outlined,
-                  title: 'Add a new establishment',
-                  subtitle: 'Submit a karinderya, food stall, or eatery not in BFF yet',
-                  onTap: () => Navigator.pushNamed(context, Routes.newListing),
-                ),
-                BffListRow(
-                  icon: Icons.edit_note_outlined,
-                  title: 'Update an existing one',
-                  subtitle: 'Update menu items, meal prices, or business hours/info',
-                  onTap: () => Navigator.pushNamed(context, Routes.selectEstablishment),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            BffCard(
-              color: AppColors.primaryLight,
-              borderColor: AppColors.primary.withValues(alpha: 0.25),
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.info_outline, size: 18, color: AppColors.primary),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      'All contributions are reviewed by an admin before going live. You can track their status in My submissions.',
-                      style: AppText.caption.copyWith(color: AppColors.textPrimary),
-                    ),
-                  ),
-                ],
-              ),
+            const SizedBox(height: AppSpacing.md),
+            ContributeOptionCard(
+              icon: Icons.edit_outlined,
+              title: 'Update an existing one',
+              subtitle: 'Menu, prices or business info',
+              onTap: () => Navigator.pushNamed(context, Routes.selectEstablishment),
             ),
           ],
         ),
@@ -117,8 +91,8 @@ class _SelectEstablishmentScreenState extends State<SelectEstablishmentScreen> {
                 AppSpacing.screenPadding,
                 AppSpacing.md,
               ),
-              child: BffInput(
-                hint: 'Search place name or street...',
+              child: ContributeSearchField(
+                hint: 'Search establishments',
                 controller: _searchController,
                 onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
               ),
@@ -126,10 +100,19 @@ class _SelectEstablishmentScreenState extends State<SelectEstablishmentScreen> {
             Expanded(
               child: ListenableBuilder(
                 listenable: _state,
-                builder: (context, _) {
+                builder: (context, _) => BffFadeSwitcher(
+                  stateKey: _state.loadingEstablishments && _state.establishments.isEmpty ? 'loading' : 'list',
+                  child: Builder(builder: (context) {
                   if (_state.loadingEstablishments && _state.establishments.isEmpty) {
-                    return const Center(
-                      child: CircularProgressIndicator(color: AppColors.primary),
+                    return ListView(
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.screenPadding,
+                        0,
+                        AppSpacing.screenPadding,
+                        AppSpacing.xl,
+                      ),
+                      children: const [SkeletonListGroup(count: 5)],
                     );
                   }
 
@@ -169,11 +152,8 @@ class _SelectEstablishmentScreenState extends State<SelectEstablishmentScreen> {
                           children: [
                             for (final place in filtered)
                               BffListRow(
-                                icon: Icons.storefront_outlined,
                                 title: place.name,
-                                subtitle: place.address.isNotEmpty
-                                    ? '${place.type} · ${place.address}'
-                                    : place.type,
+                                subtitle: placeSubtitle(place.type, place.address),
                                 onTap: () => Navigator.pushNamed(
                                   context,
                                   Routes.updateType,
@@ -185,7 +165,8 @@ class _SelectEstablishmentScreenState extends State<SelectEstablishmentScreen> {
                       ],
                     ),
                   );
-                },
+                  }),
+                ),
               ),
             ),
           ],
@@ -272,86 +253,70 @@ class _UpdateTypeScreenState extends State<UpdateTypeScreen> {
       child: Scaffold(
         backgroundColor: AppColors.screen,
         appBar: const BffAppBar(title: 'Update'),
-        body: _loading || place == null
-            ? const Center(
-                child: CircularProgressIndicator(color: AppColors.primary),
+        body: BffFadeSwitcher(
+          stateKey: _loading || place == null ? 'loading' : 'loaded',
+          child: _loading || place == null
+            ? ListView(
+                physics: const NeverScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(AppSpacing.screenPadding),
+                children: const [
+                  Shimmer(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SkeletonBox(height: 84, radius: AppSpacing.radiusMd),
+                        SizedBox(height: AppSpacing.lg),
+                        SkeletonLine(width: 220, height: 16),
+                        SizedBox(height: AppSpacing.md),
+                        SkeletonList(item: SkeletonListRow(), count: 3),
+                      ],
+                    ),
+                  ),
+                ],
               )
             : ListView(
                 padding: const EdgeInsets.all(AppSpacing.screenPadding),
                 children: [
-                  BffCard(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryLight,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(Icons.storefront_outlined,
-                              size: 20, color: AppColors.primary),
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(place.name,
-                                  style: AppText.bodyMedium
-                                      .copyWith(fontWeight: FontWeight.w700)),
-                              const SizedBox(height: 2),
-                              Text(
-                                place.address.isNotEmpty
-                                    ? place.address
-                                    : place.type,
-                                style: AppText.caption,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                  PlaceHeaderCard(
+                    name: place.name,
+                    type: place.type,
+                    address: place.address,
                   ),
-                  const SizedBox(height: AppSpacing.xl),
+                  const SizedBox(height: AppSpacing.lg),
                   Text(
-                    'What needs updating?',
-                    style:
-                        AppText.bodyMedium.copyWith(fontWeight: FontWeight.w700),
+                    'What do you want to update?',
+                    style: AppText.h3.copyWith(fontWeight: FontWeight.w700),
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  BffGroup(
-                    children: [
-                      BffListRow(
-                        icon: Icons.format_list_bulleted,
-                        title: 'Menu',
-                        subtitle: 'Add new dishes or update existing menu items',
-                        onTap: () => Navigator.pushNamed(
-                            context, Routes.updateMenu,
-                            arguments: place),
-                      ),
-                      BffListRow(
-                        icon: Icons.sell_outlined,
-                        title: 'Prices',
-                        subtitle: 'Report updated meal prices',
-                        onTap: () => Navigator.pushNamed(
-                            context, Routes.updatePrices,
-                            arguments: place),
-                      ),
-                      BffListRow(
-                        icon: Icons.info_outline,
-                        title: 'Business info',
-                        subtitle:
-                            'Update opening hours, address, or contact number',
-                        onTap: () => Navigator.pushNamed(
-                            context, Routes.updateInfo,
-                            arguments: place),
-                      ),
-                    ],
+                  const SizedBox(height: AppSpacing.md),
+                  ContributeOptionCard(
+                    icon: Icons.format_list_bulleted,
+                    title: 'Menu',
+                    subtitle: 'Add, edit or remove dishes',
+                    onTap: () => Navigator.pushNamed(
+                        context, Routes.updateMenu,
+                        arguments: place),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  ContributeOptionCard(
+                    icon: Icons.account_balance_wallet_outlined,
+                    title: 'Prices',
+                    subtitle: 'Change dish prices',
+                    onTap: () => Navigator.pushNamed(
+                        context, Routes.updatePrices,
+                        arguments: place),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  ContributeOptionCard(
+                    icon: Icons.info_outline,
+                    title: 'Business info',
+                    subtitle: 'Address, hours, contact',
+                    onTap: () => Navigator.pushNamed(
+                        context, Routes.updateInfo,
+                        arguments: place),
                   ),
                 ],
               ),
+        ),
       ),
     );
   }
@@ -403,9 +368,13 @@ class _ReviewSubmissionDraftScreenState extends State<ReviewSubmissionDraftScree
   @override
   Widget build(BuildContext context) {
     final draft = _resolveDraft(context);
-    final hasCurrent = draft.hasCurrentColumn;
-    final headerStyle = AppText.caption.copyWith(fontWeight: FontWeight.w600);
-    final cellStyle = AppText.body.copyWith(fontSize: 13);
+    // Display only: the mockup lists just the items that changed.
+    // New listings: "Sample dish" repeats the first entry of "Dishes" (kept in
+    // the payload for older readers), so it isn't listed twice here.
+    final shownRows =
+        draft.rows.withoutDuplicateSampleDish().where((r) => r.changed).toList();
+    final isMealDiff = draft.kind == ContributionKind.priceChange ||
+        draft.kind == ContributionKind.menuUpdate;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
@@ -415,130 +384,136 @@ class _ReviewSubmissionDraftScreenState extends State<ReviewSubmissionDraftScree
         body: ListView(
           padding: const EdgeInsets.all(AppSpacing.screenPadding),
           children: [
-            BffCard(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryLight,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(draft.kind.icon, size: 20, color: AppColors.primary),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          draft.kind.label,
-                          style: AppText.caption.copyWith(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          draft.placeName,
-                          style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            const ContributeHeading(
+              title: 'Check your entry',
+              subtitle: 'Make sure everything is correct before you submit.',
             ),
             const SizedBox(height: AppSpacing.lg),
-            Text(
-              draft.kind.sectionTitle,
-              style: AppText.bodyMedium.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Container(
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                children: [
-                  Container(
-                    color: AppColors.screen,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          flex: hasCurrent ? 5 : 3,
-                          child: Text(draft.kind.primaryColumnTitle, style: headerStyle),
+            BffGroup(
+              children: [
+                _ReviewStackedRow(label: 'Establishment', value: draft.placeName),
+                _ReviewStackedRow(label: 'Update type', value: draft.kind.label),
+                for (final row in shownRows)
+                  isMealDiff
+                      ? _ReviewInlineRow(row: row)
+                      : _ReviewStackedRow(
+                          label: row.label,
+                          value: row.displayValue,
+                          previous: row.currentValue,
                         ),
-                        if (hasCurrent) ...[
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(flex: 2, child: Text('Current', style: headerStyle)),
-                        ],
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          flex: hasCurrent ? 2 : 5,
-                          child: Text('Submitted', style: headerStyle),
-                        ),
-                      ],
-                    ),
-                  ),
-                  for (final row in draft.rows) ...[
-                    const Divider(height: 1, thickness: 1, color: AppColors.border),
-                    Container(
-                      color: row.changed ? AppColors.primaryLight : AppColors.surface,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            flex: hasCurrent ? 5 : 3,
-                            child: Text(row.label, style: cellStyle),
-                          ),
-                          if (hasCurrent) ...[
-                            const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                row.currentValue ?? '—',
-                                style: cellStyle.copyWith(color: AppColors.textMuted),
-                              ),
-                            ),
-                          ],
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            flex: hasCurrent ? 2 : 5,
-                            child: Text(
-                              row.submittedValue,
-                              style: cellStyle.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: row.changed ? AppColors.primary : AppColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+              ],
             ),
             const SizedBox(height: AppSpacing.xl),
-            BffButton(
-              label: _submitting ? 'Submitting...' : 'Submit',
-              onPressed: _submitting ? null : () => _submit(draft),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            BffButton(
-              label: 'Edit',
-              kind: BffButtonKind.secondary,
-              onPressed: _submitting ? null : () => Navigator.pop(context),
+            Row(
+              children: [
+                Expanded(
+                  child: BffButton(
+                    label: 'Edit',
+                    icon: Icons.edit_outlined,
+                    kind: BffButtonKind.secondary,
+                    onPressed: _submitting ? null : () => Navigator.pop(context),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: BffButton(
+                    label: _submitting ? 'Submitting...' : 'Submit',
+                    onPressed: _submitting ? null : () => _submit(draft),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// KE-09 row: label on top, muted value below. With [previous], shows
+/// "old → new" with the new value in green.
+class _ReviewStackedRow extends StatelessWidget {
+  const _ReviewStackedRow({required this.label, required this.value, this.previous});
+
+  final String label;
+  final String value;
+  final String? previous;
+
+  @override
+  Widget build(BuildContext context) {
+    final prev = previous;
+    final showDiff = prev != null && prev != '—' && prev.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: AppText.body.copyWith(fontSize: 15)),
+            const SizedBox(height: 2),
+            if (showDiff)
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: prev, style: AppText.caption.copyWith(fontSize: 13)),
+                    TextSpan(text: '  →  ', style: AppText.caption.copyWith(fontSize: 13)),
+                    TextSpan(
+                      text: value,
+                      style: AppText.caption.copyWith(
+                        fontSize: 13,
+                        color: AppColors.secondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Text(value, style: AppText.caption.copyWith(fontSize: 13)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// KE-09 meal row: dish name on the left, "₱65 → ₱70" in green on the right.
+class _ReviewInlineRow extends StatelessWidget {
+  const _ReviewInlineRow({required this.row});
+
+  final ContributionPayloadRow row;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = row.currentValue;
+    final hasCurrent = current != null && current != '—' && current.isNotEmpty;
+    final priceStyle = AppText.price.copyWith(fontSize: 15, fontWeight: FontWeight.w700);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 14),
+      child: Row(
+        children: [
+          Expanded(child: Text(row.label, style: AppText.body.copyWith(fontSize: 15))),
+          const SizedBox(width: AppSpacing.sm),
+          Text.rich(
+            TextSpan(
+              children: [
+                if (hasCurrent) ...[
+                  TextSpan(text: current, style: priceStyle),
+                  TextSpan(
+                    text: ' → ',
+                    style: AppText.caption.copyWith(color: AppColors.secondary),
+                  ),
+                ] else
+                  TextSpan(
+                    text: 'New  ',
+                    style: AppText.caption.copyWith(color: AppColors.secondary),
+                  ),
+                TextSpan(text: row.submittedValue, style: priceStyle),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -550,9 +525,6 @@ class SubmittedScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final args = ModalRoute.of(context)?.settings.arguments;
-    final placeName = args is ContributionDraft ? args.placeName : 'your contribution';
-
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
@@ -566,31 +538,33 @@ class SubmittedScreen extends StatelessWidget {
               children: [
                 Center(
                   child: Container(
-                    width: 72,
-                    height: 72,
+                    width: 96,
+                    height: 96,
                     decoration: const BoxDecoration(
                       color: AppColors.secondaryLight,
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
                       Icons.check_circle_outline,
-                      size: 38,
+                      size: 46,
                       color: AppColors.secondary,
                     ),
                   ),
                 ),
-                const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: AppSpacing.xl),
                 Text(
                   'Thanks for contributing!',
                   textAlign: TextAlign.center,
-                  style: AppText.h1.copyWith(fontWeight: FontWeight.w700),
+                  style: AppText.h2.copyWith(fontWeight: FontWeight.w700),
                 ),
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: AppSpacing.md),
                 Text(
-                  'Your submission for $placeName is now pending review. We’ll notify you once an admin checks it.',
+                  'Your submission is waiting for admin review. We’ll notify you once it’s checked.',
                   textAlign: TextAlign.center,
-                  style: AppText.body.copyWith(color: AppColors.textMuted),
+                  style: AppText.body.copyWith(fontSize: 15, height: 22 / 15, color: AppColors.textMuted),
                 ),
+                const SizedBox(height: AppSpacing.md),
+                const Center(child: StatusBadge(SubmissionStatus.pending)),
                 const SizedBox(height: AppSpacing.xxl),
                 BffButton(
                   label: 'Track in My submissions',

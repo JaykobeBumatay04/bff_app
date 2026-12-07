@@ -242,8 +242,6 @@ class _ReviewSubmissionScreenState extends State<ReviewSubmissionScreen> {
   }
 }
 
-<<<<<<< Updated upstream
-=======
 /// Display only (payload unchanged): new listings send "Sample dish" (the
 /// first dish, for older readers) next to "Dishes", so hide the repeat.
 List<SubmissionDiffRow> _visibleRows(List<SubmissionDiffRow> rows) {
@@ -266,7 +264,6 @@ String _displayValue(SubmissionDiffRow row) {
       .join('\n');
 }
 
->>>>>>> Stashed changes
 class _ComparisonTable extends StatelessWidget {
   const _ComparisonTable({required this.submission});
 
@@ -308,7 +305,7 @@ class _ComparisonTable extends StatelessWidget {
               ],
             ),
           ),
-          for (final row in submission.rows) ...[
+          for (final row in _visibleRows(submission.rows)) ...[
             const Divider(height: 1, thickness: 1, color: AppColors.border),
             Container(
               color: row.changed ? AppColors.primaryLight : AppColors.surface,
@@ -333,7 +330,7 @@ class _ComparisonTable extends StatelessWidget {
                   Expanded(
                     flex: hasCurrent ? 2 : 5,
                     child: Text(
-                      row.submittedValue,
+                      _displayValue(row),
                       style: cellStyle.copyWith(
                         fontWeight: FontWeight.w600,
                         color: row.changed ? AppColors.primary : AppColors.textPrimary,

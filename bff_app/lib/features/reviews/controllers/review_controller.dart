@@ -6,7 +6,7 @@ import '../../../data/place.dart';
 import '../models/review.dart';
 import '../services/review_service.dart';
 
-/// Holds review list state, selected photo, and form submission logic.
+/// Holds review list state, selected photo, and form submission logic
 class ReviewController extends ChangeNotifier {
   ReviewController({ReviewService? reviewService})
       : _reviewService = reviewService ?? ReviewService.instance;
@@ -22,6 +22,8 @@ class ReviewController extends ChangeNotifier {
   bool _isSubmitting = false;
   bool _hasLoaded = false;
   String? _errorMessage;
+  String? _ratingError;
+  String? _commentError;
   bool _disposed = false;
 
   String get placeId => _placeId;
@@ -44,7 +46,11 @@ class ReviewController extends ChangeNotifier {
   bool get hasLoaded => _hasLoaded;
   String? get errorMessage => _errorMessage;
 
-  /// True when loaded cleanly with zero reviews (CO-07)
+  /// Field validation messages for the review form (CO-06).
+  String? get ratingError => _ratingError;
+  String? get commentError => _commentError;
+
+  /// True when loaded cleanly with zero reviews (CO-02)
   bool get isEmptyReviews =>
       !_isLoading && _hasLoaded && _errorMessage == null && _reviews.isEmpty;
 
@@ -57,7 +63,6 @@ class ReviewController extends ChangeNotifier {
     _notifySafe();
   }
 
-  /// Clears the currently selected photo.
   void clearSelectedPhoto() {
     if (_selectedPhoto == null && _selectedPhotoBytes == null) return;
     _selectedPhoto = null;
@@ -65,6 +70,7 @@ class ReviewController extends ChangeNotifier {
     _notifySafe();
   }
 
+  /// Accepts either a place ID String or a place object as fallback.
   Future<void> loadFromRouteArgument(Object? arg) async {
     String id = '';
     String? name;
@@ -115,27 +121,22 @@ class ReviewController extends ChangeNotifier {
     }
   }
 
-  /// Validates and saves a new review to Supabase. Returns true if saved.
+  /// Validates and saves a new review to Supabase.
   Future<bool> submitReview({
     required int rating,
     required String comment,
   }) async {
-    if (rating < 1 || rating > 5) {
-      _errorMessage = 'Please select a star rating.';
-      _notifySafe();
-      return false;
-    }
-
-    if (comment.trim().isEmpty) {
-      _errorMessage = 'Please write a short review before submitting.';
+    _ratingError = (rating < 1 || rating > 5) ? 'Please add a star rating' : null;
+    _commentError = comment.trim().isEmpty ? 'Please write a review' : null;
+    if (_ratingError != null || _commentError != null) {
+      _errorMessage = null;
       _notifySafe();
       return false;
     }
 
     final currentUser = AppState.instance.currentUser;
     final rawName = currentUser?.name.trim() ?? '';
-    final userName = rawName.isNotEmpty ? rawName : 'Anonymous';
-    final userEmail = currentUser?.email.trim() ?? '';
+    final fallbackName = rawName.isNotEmpty ? rawName : 'Thomasian';
 
     _isSubmitting = true;
     _errorMessage = null;
@@ -144,13 +145,14 @@ class ReviewController extends ChangeNotifier {
     try {
       final created = await _reviewService.submitReview(
         establishmentId: _placeId,
-        userName: userName,
-        userEmail: userEmail,
+        fallbackUserName: fallbackName,
         rating: rating,
         comment: comment,
         photoBytes: _selectedPhotoBytes,
       );
       _reviews = [created, ..._reviews];
+      _selectedPhoto = null;
+      _selectedPhotoBytes = null;
       _hasLoaded = true;
       return true;
     } on ReviewServiceException catch (e) {
@@ -167,6 +169,22 @@ class ReviewController extends ChangeNotifier {
 
   void clearError() {
     if (_errorMessage == null) return;
+    _errorMessage = null;
+    _notifySafe();
+  }
+
+  /// Clears the star-rating validation message (CO-06).
+  void clearRatingError() {
+    if (_ratingError == null && _errorMessage == null) return;
+    _ratingError = null;
+    _errorMessage = null;
+    _notifySafe();
+  }
+
+  /// Clears the review-text validation message (CO-06).
+  void clearCommentError() {
+    if (_commentError == null && _errorMessage == null) return;
+    _commentError = null;
     _errorMessage = null;
     _notifySafe();
   }

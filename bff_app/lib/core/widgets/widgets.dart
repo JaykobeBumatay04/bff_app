@@ -17,5 +17,6 @@ export 'meal_card.dart';
 export 'photo_box.dart';
 export 'place_card.dart';
 export 'placeholder_screen.dart';
+export 'skeleton.dart';
 export 'star_rating.dart';
 export 'status_badge.dart';

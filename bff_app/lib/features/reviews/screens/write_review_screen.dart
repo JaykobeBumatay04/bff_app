@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -6,7 +8,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_text.dart';
 import '../../../core/widgets/widgets.dart';
 import '../controllers/review_controller.dart';
-import '../widgets/review_success_view.dart';
+import '../widgets/rating_summary_card.dart';
 
 /// CO-03 to CO-06
 class WriteReviewScreen extends StatefulWidget {
@@ -22,7 +24,6 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
   final _picker = ImagePicker();
 
   int _rating = 0;
-  bool _submitted = false;
   bool _initialized = false;
 
   @override
@@ -40,23 +41,6 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
     _commentController.dispose();
     _controller.dispose();
     super.dispose();
-  }
-
-  String _ratingLabel(int rating) {
-    switch (rating) {
-      case 1:
-        return 'Poor';
-      case 2:
-        return 'Fair';
-      case 3:
-        return 'Good';
-      case 4:
-        return 'Very good';
-      case 5:
-        return 'Excellent';
-      default:
-        return 'Tap a star to rate';
-    }
   }
 
   Future<void> _pickPhoto(ImageSource source) async {
@@ -106,147 +90,78 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
       comment: _commentController.text,
     );
 
-    if (ok && mounted) {
-      showBffToast(
-        context,
-        'Review submitted',
-        icon: Icons.check_circle_outline,
-      );
-      setState(() => _submitted = true);
-    }
+    // CO-07: back to the list, which shows the "Review posted" toast.
+    if (ok && mounted) Navigator.pop(context, true);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.screen,
+      backgroundColor: AppColors.surface,
       appBar: BffAppBar(title: 'Write a review'),
       body: ListenableBuilder(
         listenable: _controller,
         builder: (context, _) {
-          if (_submitted) {
-            return ReviewSuccessView(
-              placeName: _controller.placeName,
-              onDone: () => Navigator.pop(context, true),
-            );
-          }
+          final ratingError = _controller.ratingError;
+          final commentError = _controller.commentError;
 
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.screenPadding),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screenPadding,
+              AppSpacing.screenPadding,
+              AppSpacing.screenPadding,
+              AppSpacing.xl,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(_controller.placeName, style: AppText.h2),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Share how the food, price, and service were.',
-                  style: AppText.body.copyWith(color: AppColors.textMuted),
+                ReviewsPlaceName(_controller.placeName),
+                const SizedBox(height: AppSpacing.md),
+                Text('Your rating', style: _sectionLabel),
+                const SizedBox(height: AppSpacing.md),
+                StarRating(
+                  rating: _rating.toDouble(),
+                  size: 34,
+                  spacing: 10,
+                  onChanged: (value) {
+                    _controller.clearRatingError();
+                    setState(() => _rating = value);
+                  },
                 ),
+                if (ratingError != null) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  BffErrorText(ratingError),
+                ],
                 const SizedBox(height: AppSpacing.lg),
-                BffCard(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Your rating', style: AppText.bodyMedium),
-                      const SizedBox(height: AppSpacing.sm),
-                      StarRating(
-                        rating: _rating.toDouble(),
-                        size: 34,
-                        spacing: 6,
-                        onChanged: (value) {
-                          _controller.clearError();
-                          setState(() => _rating = value);
-                        },
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        _ratingLabel(_rating),
-                        style: AppText.caption.copyWith(color: AppColors.textMuted),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Text('Your review', style: AppText.bodyMedium),
+                Text('Your review', style: AppText.body),
                 const SizedBox(height: AppSpacing.sm),
-                TextField(
+                _ReviewField(
                   controller: _commentController,
-                  minLines: 4,
-                  maxLines: 6,
-                  onChanged: (_) => _controller.clearError(),
-                  decoration: InputDecoration(
-                    hintText: 'Write what you liked or what could be better...',
-                    filled: true,
-                    fillColor: AppColors.surface,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                      borderSide: const BorderSide(color: AppColors.border),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                      borderSide: const BorderSide(color: AppColors.border),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                      borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-                    ),
-                  ),
+                  hasError: commentError != null,
+                  onChanged: (_) => _controller.clearCommentError(),
                 ),
+                if (commentError != null) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  BffErrorText(commentError),
+                ],
                 const SizedBox(height: AppSpacing.lg),
-                Row(
-                  children: [
-                    Text('Add a photo (optional)', style: AppText.bodyMedium),
-                    const Spacer(),
-                    if (_controller.hasSelectedPhoto) ...[
-                      TextButton(
-                        onPressed: _showPhotoOptions,
-                        child: Text(
-                          'Change photo',
-                          style: AppText.caption.copyWith(color: AppColors.primary),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: _controller.clearSelectedPhoto,
-                        child: Text(
-                          'Remove',
-                          style: AppText.caption.copyWith(color: AppColors.error),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
+                Text('Photo (optional)', style: _sectionLabel),
+                const SizedBox(height: AppSpacing.md),
                 if (_controller.hasSelectedPhoto)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                    child: Image.memory(
-                      _controller.selectedPhotoBytes!,
-                      width: double.infinity,
-                      height: 150,
-                      fit: BoxFit.cover,
-                    ),
+                  _SelectedPhotoTile(
+                    bytes: _controller.selectedPhotoBytes!,
+                    onChange: _showPhotoOptions,
+                    onRemove: _controller.clearSelectedPhoto,
                   )
                 else
-                  GestureDetector(
-                    onTap: _showPhotoOptions,
-                    child: PhotoBox(
-                      width: double.infinity,
-                      height: 150,
-                      label: 'Tap to add photo',
-                      radius: AppSpacing.radiusMd,
-                    ),
-                  ),
+                  _AddPhotoTile(onTap: _showPhotoOptions),
                 if (_controller.errorMessage != null) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    _controller.errorMessage!,
-                    style: AppText.caption.copyWith(color: AppColors.error),
-                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  BffErrorText(_controller.errorMessage!),
                 ],
-                const SizedBox(height: AppSpacing.xl),
+                const SizedBox(height: AppSpacing.lg + AppSpacing.xs),
                 BffButton(
-                  label: _controller.isSubmitting ? 'Submitting...' : 'Submit review',
+                  label: _controller.isSubmitting ? 'Posting...' : 'Post review',
                   onPressed: _controller.isSubmitting ? null : _submit,
                 ),
               ],
@@ -256,4 +171,218 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
       ),
     );
   }
+}
+
+/// Bold section label ("Your rating", "Photo (optional)") from the mockups.
+TextStyle get _sectionLabel => AppText.bodyMedium.copyWith(fontSize: 15, fontWeight: FontWeight.w600);
+
+const double _photoAreaHeight = 200;
+
+/// Multi-line review field with a red border when invalid (CO-06).
+class _ReviewField extends StatelessWidget {
+  const _ReviewField({
+    required this.controller,
+    required this.hasError,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final bool hasError;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final errorBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+      borderSide: const BorderSide(color: AppColors.error, width: 1.5),
+    );
+
+    return TextField(
+      controller: controller,
+      minLines: 3,
+      maxLines: 6,
+      onChanged: onChanged,
+      style: AppText.body.copyWith(fontSize: 15),
+      decoration: InputDecoration(
+        hintText: 'Share what you ate and how it was',
+        hintStyle: AppText.body.copyWith(fontSize: 15, color: AppColors.textMuted),
+        enabledBorder: hasError ? errorBorder : null,
+        focusedBorder: hasError ? errorBorder : null,
+      ),
+    );
+  }
+}
+
+/// Empty photo area: full-width dashed orange tile.
+class _AddPhotoTile extends StatelessWidget {
+  const _AddPhotoTile({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Add a photo',
+      child: GestureDetector(
+        onTap: onTap,
+        child: CustomPaint(
+          painter: const _DashedBorderPainter(
+            color: AppColors.primary,
+            fill: AppColors.primaryLight,
+            radius: AppSpacing.radiusMd,
+          ),
+          child: SizedBox(
+            width: double.infinity,
+            height: _photoAreaHeight,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.photo_camera_outlined, size: 26, color: AppColors.primary),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'Add a photo',
+                  style: AppText.bodyMedium.copyWith(color: AppColors.primary, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 2),
+                Text('Take a photo or choose from gallery', style: AppText.caption),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Selected photo: fills the same area. ✕ removes it; the "Change photo"
+/// pill or a tap on the photo opens the picker sheet again.
+class _SelectedPhotoTile extends StatelessWidget {
+  const _SelectedPhotoTile({
+    required this.bytes,
+    required this.onChange,
+    required this.onRemove,
+  });
+
+  final Uint8List bytes;
+  final VoidCallback onChange;
+  final VoidCallback onRemove;
+
+  static const Color _overlay = Color(0xB3212529); // textPrimary at 70%
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+      child: SizedBox(
+        width: double.infinity,
+        height: _photoAreaHeight,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Semantics(
+              button: true,
+              label: 'Change photo',
+              child: GestureDetector(
+                onTap: onChange,
+                child: Image.memory(bytes, fit: BoxFit.cover),
+              ),
+            ),
+            Positioned(
+              top: AppSpacing.sm,
+              right: AppSpacing.sm,
+              child: Semantics(
+                button: true,
+                label: 'Remove photo',
+                child: GestureDetector(
+                  onTap: onRemove,
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: const BoxDecoration(color: _overlay, shape: BoxShape.circle),
+                    child: const Icon(Icons.close_rounded, size: 18, color: AppColors.surface),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: AppSpacing.sm,
+              bottom: AppSpacing.sm,
+              child: Semantics(
+                button: true,
+                label: 'Change photo',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  onTap: onChange,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: _overlay,
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.refresh_rounded, size: 16, color: AppColors.surface),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Change photo',
+                          style: AppText.caption.copyWith(color: AppColors.surface, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedBorderPainter extends CustomPainter {
+  const _DashedBorderPainter({required this.color, required this.fill, required this.radius});
+
+  final Color color;
+  final Color fill;
+  final double radius;
+
+  static const double _dash = 6;
+  static const double _gap = 4;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rrect = RRect.fromRectAndRadius(
+      (Offset.zero & size).deflate(0.75),
+      Radius.circular(radius),
+    );
+    canvas.drawRRect(rrect, Paint()..color = fill);
+
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final path = Path()..addRRect(rrect);
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        canvas.drawPath(metric.extractPath(distance, distance + _dash), paint);
+        distance += _dash + _gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorderPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.fill != fill || oldDelegate.radius != radius;
 }

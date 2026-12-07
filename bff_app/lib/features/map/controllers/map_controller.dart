@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models/establishment_location_model.dart';
@@ -70,12 +71,14 @@ class MapController extends ChangeNotifier {
 
   /// Loads active establishments from [MapService] and applies nearby filtering.
   Future<void> loadEstablishments() async {
+    if (_disposed) return;
     _isLoading = true;
     _errorMessage = null;
     _notifySafe();
 
     try {
       final loaded = await _mapService.fetchEstablishments();
+      if (_disposed) return;
       _allEstablishments = loaded;
       _hasLoaded = true;
       _rebuildNearbyEstablishments();
@@ -91,6 +94,7 @@ class MapController extends ChangeNotifier {
 
   /// Selects a pin for preview display.
   void selectEstablishment(NearbyEstablishment item) {
+    if (_disposed) return;
     if (_selectedEstablishment?.establishment.id == item.establishment.id) {
       return;
     }
@@ -110,13 +114,14 @@ class MapController extends ChangeNotifier {
 
   /// Clears the currently selected pin preview.
   void clearSelection() {
-    if (_selectedEstablishment == null) return;
+    if (_disposed || _selectedEstablishment == null) return;
     _selectedEstablishment = null;
     _notifySafe();
   }
 
   /// Filters nearby establishments by name or address within the 2 km radius.
   void setSearchQuery(String query) {
+    if (_disposed) return;
     final normalized = query.trim();
     if (_searchQuery == normalized) return;
     _searchQuery = normalized;
@@ -139,6 +144,7 @@ class MapController extends ChangeNotifier {
   }
 
   void _onLocationChanged() {
+    if (_disposed) return;
     _rebuildNearbyEstablishments();
     _notifySafe();
   }
@@ -196,10 +202,26 @@ class MapController extends ChangeNotifier {
     }
   }
 
-  void _notifySafe() {
-    if (!_disposed) {
-      notifyListeners();
+  bool get _isInBuildPhase {
+    try {
+      return SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks;
+    } catch (_) {
+      return false;
     }
+  }
+
+  void _notifySafe() {
+    if (_disposed) return;
+    if (_isInBuildPhase) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (!_disposed) {
+          notifyListeners();
+        }
+      });
+      return;
+    }
+    notifyListeners();
   }
 
   @override
