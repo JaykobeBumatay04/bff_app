@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'app_colors.dart';
+import 'package:bff_app/core/theme/app_colors.dart';
 
 /// BFF text styles (Poppins), same as the Figma style guide.
 class AppText {
