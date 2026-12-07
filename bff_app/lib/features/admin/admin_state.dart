@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/supabase_client.dart';
+import '../search/search_service.dart';
 
 /// Category of an admin-reviewable submission, matching the Review queue filter chips.
 enum SubmissionType {
@@ -89,6 +90,37 @@ enum QueueFilter {
       };
 }
 
+/// One dish entry in a new-listing submission's "Dishes" row.
+class SubmissionDish {
+  const SubmissionDish({required this.name, required this.price});
+
+  static SubmissionDish? tryFromJson(Map<String, dynamic> json) {
+    final name = (json['name']?.toString() ?? '').trim();
+    final price = _parseNonNegativePrice(json['price']);
+    if (name.isEmpty || price == null) return null;
+    return SubmissionDish(name: name, price: price);
+  }
+
+  static double? _parseNonNegativePrice(dynamic raw) {
+    if (raw is num) {
+      final value = raw.toDouble();
+      return value >= 0 ? value : null;
+    }
+    final text = raw?.toString().trim() ?? '';
+    final match = RegExp(r'^₱?\s*([0-9]+(?:\.[0-9]+)?)$').firstMatch(text);
+    if (match == null) return null;
+    return double.tryParse(match.group(1)!);
+  }
+
+  final String name;
+  final double price;
+
+  String get displayLabel {
+    final priceText = price % 1 == 0 ? price.toInt().toString() : price.toStringAsFixed(2);
+    return '$name – ₱$priceText';
+  }
+}
+
 /// One row in the submission comparison or detail table.
 class SubmissionDiffRow {
   const SubmissionDiffRow({
@@ -96,14 +128,27 @@ class SubmissionDiffRow {
     this.currentValue,
     required this.submittedValue,
     this.changed = false,
+    this.dishes = const [],
   });
 
   factory SubmissionDiffRow.fromJson(Map<String, dynamic> json) {
+    final rawDishes = json['dishes'];
+    final parsedDishes = <SubmissionDish>[];
+    if (rawDishes is List) {
+      for (final item in rawDishes) {
+        if (item is Map) {
+          final dish = SubmissionDish.tryFromJson(Map<String, dynamic>.from(item));
+          if (dish != null) parsedDishes.add(dish);
+        }
+      }
+    }
+
     return SubmissionDiffRow(
       label: json['label']?.toString() ?? '',
       currentValue: json['current']?.toString(),
       submittedValue: json['submitted']?.toString() ?? '',
       changed: json['changed'] == true,
+      dishes: List.unmodifiable(parsedDishes),
     );
   }
 
@@ -111,6 +156,7 @@ class SubmissionDiffRow {
   final String? currentValue;
   final String submittedValue;
   final bool changed;
+  final List<SubmissionDish> dishes;
 }
 
 /// A pending user submission awaiting admin review.
@@ -416,7 +462,9 @@ class AdminState extends ChangeNotifier {
       );
       if (usedRpc) {
         await _ensureApprovedCoordsSaved(submission);
+        await _ensureApprovedDishesSaved(submission);
       }
+      SearchService.instance.invalidateCatalogCache();
     }
 
     if (!_removeById(id)) return;
@@ -543,8 +591,119 @@ class AdminState extends ChangeNotifier {
     };
   }
 
+  /// Ensures dishes from [submission] are persisted in `meals` even if a
+  /// deployed `approve_submission` RPC in Supabase omitted them or lacked
+  /// `establishment_id`.
+  Future<void> _ensureApprovedDishesSaved(AdminSubmission submission) async {
+    if (submission.type == SubmissionType.newListing) {
+      if (_extractDishes(submission.rows).isEmpty) return;
+      final establishmentId = await _resolveEstablishmentId(submission);
+      if (establishmentId == null) return;
+      await _ensureNewListingMeals(establishmentId, submission.rows);
+      return;
+    }
+
+    if (submission.type == SubmissionType.menuUpdate ||
+        submission.type == SubmissionType.priceChange) {
+      final establishmentId = await _resolveEstablishmentId(submission);
+      if (establishmentId == null) return;
+      await _upsertMenuMeals(establishmentId, submission.rows);
+    }
+  }
+
+  Future<String?> _resolveEstablishmentId(AdminSubmission submission) async {
+    final directId = _nonEmpty(submission.establishmentId);
+    if (directId != null && !directId.startsWith('sample-')) return directId;
+
+    final subRow = await supabase
+        .from('submissions')
+        .select('establishment_id')
+        .eq('id', submission.id)
+        .maybeSingle();
+    final subEstId = _nonEmpty(subRow?['establishment_id']?.toString());
+    if (subEstId != null) return subEstId;
+
+    final placeName = submission.placeName.trim();
+    if (placeName.isEmpty) return null;
+    final byName = await supabase
+        .from('establishments')
+        .select('id')
+        .ilike('name', placeName)
+        .limit(1)
+        .maybeSingle();
+    return _nonEmpty(byName?['id']?.toString());
+  }
+
+  Future<void> _ensureNewListingMeals(
+    String establishmentId,
+    List<SubmissionDiffRow> rows,
+  ) async {
+    final dishes = _extractDishes(rows);
+    if (dishes.isEmpty) return;
+
+    final existingRows = await supabase
+        .from('meals')
+        .select('name')
+        .eq('establishment_id', establishmentId);
+    final existingNames = <String>{
+      for (final r in existingRows)
+        if ((r['name']?.toString() ?? '').trim().isNotEmpty)
+          r['name'].toString().trim().toLowerCase(),
+    };
+
+    for (final dish in dishes) {
+      if (!existingNames.add(dish.name.toLowerCase())) continue;
+      await supabase.from('meals').insert({
+        'establishment_id': establishmentId,
+        'name': dish.name,
+        'price': dish.price,
+      });
+    }
+  }
+
+  Future<void> _upsertMenuMeals(
+    String establishmentId,
+    List<SubmissionDiffRow> rows,
+  ) async {
+    for (final row in rows) {
+      if (!row.changed) continue;
+      final name = row.label.trim();
+      final price = _parsePrice(row.submittedValue);
+      if (price == null || name.isEmpty) continue;
+
+      final existing = await supabase
+          .from('meals')
+          .select('id, price')
+          .eq('establishment_id', establishmentId)
+          .ilike('name', name)
+          .maybeSingle();
+
+      if (existing != null) {
+        final currentPrice = (existing['price'] as num?)?.toDouble();
+        if (currentPrice != price) {
+          await supabase
+              .from('meals')
+              .update({
+                'price': price,
+                'updated_at': DateTime.now().toUtc().toIso8601String(),
+              })
+              .eq('id', existing['id']);
+        }
+      } else {
+        await supabase.from('meals').insert({
+          'establishment_id': establishmentId,
+          'name': name,
+          'price': price,
+        });
+      }
+    }
+  }
+
   Future<void> _approveDirect(AdminSubmission submission) async {
-    var establishmentId = submission.establishmentId;
+    var establishmentId = _nonEmpty(submission.establishmentId);
+    if (establishmentId != null && establishmentId.startsWith('sample-')) {
+      establishmentId = null;
+    }
 
     if (submission.type == SubmissionType.newListing) {
       final fields = _extractFieldMap(submission.rows, onlyChanged: false);
@@ -562,52 +721,34 @@ class AdminState extends ChangeNotifier {
           .select('id')
           .single();
       establishmentId = inserted['id']?.toString();
-    } else if (submission.type == SubmissionType.businessInfo && establishmentId != null) {
-      final fields = _extractFieldMap(submission.rows, onlyChanged: true);
-      final updates = <String, dynamic>{
-        if (_nonEmpty(fields['name']) != null) 'name': fields['name'],
-        if (_nonEmpty(fields['type']) != null) 'type': fields['type'],
-        if (_nonEmpty(fields['location'] ?? fields['address']) != null)
-          'address': fields['location'] ?? fields['address'],
-        if (_nonEmpty(fields['hours']) != null) 'hours': fields['hours'],
-        if (_nonEmpty(fields['contact']) != null) 'contact': fields['contact'],
-        if (_nonEmpty(fields['price range']) != null) 'price_range': fields['price range'],
-        ..._coordUpdates(fields),
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      };
-      if (updates.length > 1) {
-        await supabase.from('establishments').update(updates).eq('id', establishmentId);
+
+      if (establishmentId != null) {
+        await _ensureNewListingMeals(establishmentId, submission.rows);
       }
-    } else if ((submission.type == SubmissionType.priceChange ||
-            submission.type == SubmissionType.menuUpdate) &&
-        establishmentId != null) {
-      for (final row in submission.rows) {
-        if (!row.changed) continue;
-        final price = _parsePrice(row.submittedValue);
-        if (price == null || row.label.trim().isEmpty) continue;
-
-        final existing = await supabase
-            .from('meals')
-            .select('id')
-            .eq('establishment_id', establishmentId)
-            .ilike('name', row.label.trim())
-            .maybeSingle();
-
-        if (existing != null) {
-          await supabase
-              .from('meals')
-              .update({
-                'price': price,
-                'updated_at': DateTime.now().toUtc().toIso8601String(),
-              })
-              .eq('id', existing['id']);
-        } else {
-          await supabase.from('meals').insert({
-            'establishment_id': establishmentId,
-            'name': row.label.trim(),
-            'price': price,
-          });
+    } else if (submission.type == SubmissionType.businessInfo) {
+      establishmentId ??= await _resolveEstablishmentId(submission);
+      if (establishmentId != null) {
+        final fields = _extractFieldMap(submission.rows, onlyChanged: true);
+        final updates = <String, dynamic>{
+          if (_nonEmpty(fields['name']) != null) 'name': fields['name'],
+          if (_nonEmpty(fields['type']) != null) 'type': fields['type'],
+          if (_nonEmpty(fields['location'] ?? fields['address']) != null)
+            'address': fields['location'] ?? fields['address'],
+          if (_nonEmpty(fields['hours']) != null) 'hours': fields['hours'],
+          if (_nonEmpty(fields['contact']) != null) 'contact': fields['contact'],
+          if (_nonEmpty(fields['price range']) != null) 'price_range': fields['price range'],
+          ..._coordUpdates(fields),
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        };
+        if (updates.length > 1) {
+          await supabase.from('establishments').update(updates).eq('id', establishmentId);
         }
+      }
+    } else if (submission.type == SubmissionType.priceChange ||
+        submission.type == SubmissionType.menuUpdate) {
+      establishmentId ??= await _resolveEstablishmentId(submission);
+      if (establishmentId != null) {
+        await _upsertMenuMeals(establishmentId, submission.rows);
       }
     }
 
@@ -664,6 +805,48 @@ class AdminState extends ChangeNotifier {
     bool onlyChanged = false,
   }) {
     return _coordUpdates(_extractFieldMap(rows, onlyChanged: onlyChanged));
+  }
+
+  /// Extracts menu dishes from a new-listing submission's "Dishes" row,
+  /// preferring structured `dishes` entries and falling back to `;`-separated text.
+  static List<SubmissionDish> _extractDishes(List<SubmissionDiffRow> rows) {
+    final result = <SubmissionDish>[];
+    final seenNames = <String>{};
+
+    void addIfValid(String name, double price) {
+      final trimmed = name.trim();
+      if (trimmed.isEmpty || price < 0) return;
+      if (seenNames.add(trimmed.toLowerCase())) {
+        result.add(SubmissionDish(name: trimmed, price: price));
+      }
+    }
+
+    for (final row in rows) {
+      if (row.label.trim().toLowerCase() != 'dishes') continue;
+      if (row.dishes.isNotEmpty) {
+        for (final dish in row.dishes) {
+          addIfValid(dish.name, dish.price);
+        }
+      } else if (row.submittedValue.trim().isNotEmpty) {
+        for (final part in row.submittedValue.split(';')) {
+          final match = RegExp(
+            r'^(.*)\s*[–-]\s*₱?\s*([0-9]+(?:\.[0-9]+)?)$',
+          ).firstMatch(part.trim());
+          if (match == null) continue;
+          final price = double.tryParse(match.group(2)!);
+          if (price != null) {
+            addIfValid(match.group(1)!, price);
+          }
+        }
+      }
+    }
+
+    return result;
+  }
+
+  @visibleForTesting
+  static List<SubmissionDish> extractDishesForTest(List<SubmissionDiffRow> rows) {
+    return _extractDishes(rows);
   }
 
   Future<void> _updateAndNotifyDirect({

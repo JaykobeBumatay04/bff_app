@@ -242,6 +242,31 @@ class _ReviewSubmissionScreenState extends State<ReviewSubmissionScreen> {
   }
 }
 
+<<<<<<< Updated upstream
+=======
+/// Display only (payload unchanged): new listings send "Sample dish" (the
+/// first dish, for older readers) next to "Dishes", so hide the repeat.
+List<SubmissionDiffRow> _visibleRows(List<SubmissionDiffRow> rows) {
+  final hasDishes = rows.any((r) => r.label.trim().toLowerCase() == 'dishes');
+  if (!hasDishes) return rows;
+  return rows.where((r) => r.label.trim().toLowerCase() != 'sample dish').toList();
+}
+
+/// "Dishes" shows one dish per line, using structured dishes when present
+/// or splitting the "a; b" submitted text otherwise.
+String _displayValue(SubmissionDiffRow row) {
+  if (row.label.trim().toLowerCase() != 'dishes') return row.submittedValue;
+  if (row.dishes.isNotEmpty) {
+    return row.dishes.map((d) => d.displayLabel).join('\n');
+  }
+  return row.submittedValue
+      .split(';')
+      .map((s) => s.trim().replaceFirst(' - ₱', ' – ₱'))
+      .where((s) => s.isNotEmpty)
+      .join('\n');
+}
+
+>>>>>>> Stashed changes
 class _ComparisonTable extends StatelessWidget {
   const _ComparisonTable({required this.submission});
 

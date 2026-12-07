@@ -31,7 +31,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
   }
 
   Future<void> _refreshCatalog() async {
-    await _controller.refreshCatalog();
+    await _controller.refreshCatalog(force: true);
     if (mounted) setState(() {});
   }
 

@@ -48,7 +48,7 @@ class _SearchScreenState extends State<SearchScreen> {
     _cravingController.addListener(_onInputChanged);
     _budgetController.addListener(_onInputChanged);
     if (SearchService.isConfigured || isSupabaseInitialized) {
-      unawaited(_controller.refreshCatalog());
+      unawaited(_controller.refreshCatalog(force: true));
     }
   }
 

@@ -347,13 +347,16 @@ class SubmissionDetailScreen extends StatelessWidget {
                 onPressed: () => Navigator.pushNamed(
                   context,
                   Routes.establishment,
-                  arguments: Place(
-                    name: sub.placeName,
-                    type: 'Karinderya',
-                    distance: 'Near campus',
-                    rating: 4.5,
-                    priceRange: '₱35–₱95',
-                  ),
+                  arguments: (sub.establishmentId != null &&
+                          sub.establishmentId!.trim().isNotEmpty)
+                      ? sub.establishmentId!.trim()
+                      : Place(
+                          name: sub.placeName,
+                          type: 'Karinderya',
+                          distance: 'Near campus',
+                          rating: 4.5,
+                          priceRange: '₱35–₱95',
+                        ),
                 ),
               ),
           ],
