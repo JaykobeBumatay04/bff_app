@@ -37,7 +37,7 @@ class PlaceCard extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Row(
         children: [
-          PhotoBox(width: 72, height: 72, imageUrl: imageUrl),
+          PhotoBox.place(width: 72, height: 72, imageUrl: imageUrl, name: name),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(

@@ -215,6 +215,7 @@ class _SavedScreenState extends State<SavedScreen> {
           rating: meal.rating,
           distance: meal.distanceLabel.isEmpty ? null : meal.distanceLabel,
           imageUrl: meal.imageUrl,
+          category: meal.category,
           onTap: () => Navigator.pushNamed(
             context,
             Routes.establishment,

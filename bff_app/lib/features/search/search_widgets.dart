@@ -83,6 +83,7 @@ class RjMealCard extends StatelessWidget {
     this.rating,
     this.distance,
     this.imageUrl,
+    this.category,
     this.onTap,
     this.trailing,
   });
@@ -93,6 +94,7 @@ class RjMealCard extends StatelessWidget {
   final double? rating;
   final String? distance;
   final String? imageUrl;
+  final String? category;
   final VoidCallback? onTap;
   final Widget? trailing;
 
@@ -103,7 +105,7 @@ class RjMealCard extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Row(
         children: [
-          PhotoBox(width: 72, height: 72, imageUrl: imageUrl),
+          PhotoBox.meal(width: 72, height: 72, imageUrl: imageUrl, category: category),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
@@ -173,7 +175,7 @@ class RjPlaceCard extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Row(
         children: [
-          PhotoBox(width: 72, height: 72, imageUrl: imageUrl),
+          PhotoBox.place(width: 72, height: 72, imageUrl: imageUrl, name: name),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(

@@ -406,15 +406,6 @@ class _CategoryGrid extends StatelessWidget {
   final List<String> categories;
   final ValueChanged<String> onTap;
 
-  static const Map<String, IconData> _icons = {
-    'Rice meals': Icons.restaurant,
-    'Ulam': Icons.restaurant,
-    'Silog': Icons.restaurant,
-    'Merienda': Icons.schedule,
-    'Drinks': Icons.local_cafe_outlined,
-    'Other': Icons.format_list_bulleted,
-  };
-
   @override
   Widget build(BuildContext context) {
     const columns = 3;
@@ -434,7 +425,7 @@ class _CategoryGrid extends StatelessWidget {
                   child: i < row.length
                       ? _CategoryTile(
                           label: row[i],
-                          icon: _icons[row[i]] ?? Icons.restaurant,
+                          icon: mealCategoryIcon(row[i]),
                           onTap: () => onTap(row[i]),
                         )
                       : const SizedBox.shrink(),

@@ -213,6 +213,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                               ? null
                               : meals[i].distanceLabel,
                           imageUrl: meals[i].imageUrl,
+                          category: meals[i].category,
                           onTap: () => Navigator.pushNamed(
                             context,
                             Routes.establishment,
