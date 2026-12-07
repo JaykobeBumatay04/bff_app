@@ -126,6 +126,8 @@ void main() {
     // 3. Reject flow (JD-06)
     await tester.tap(find.text('Tapa King Express'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Reject'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Reject'));
     await tester.pumpAndSettle();
 
@@ -185,5 +187,87 @@ void main() {
       ]),
       isEmpty,
     );
+  });
+
+  testWidgets('ReviewSubmissionScreen hides Sample dish row when Dishes row is present', (tester) async {
+    final submission = AdminSubmission.fromJson({
+      'id': 'sub-new-1',
+      'type': 'new_listing',
+      'place_name': 'Kainan sa Dapitan',
+      'created_at': DateTime.now().toIso8601String(),
+      'payload': [
+        {'label': 'Name', 'submitted': 'Kainan sa Dapitan', 'changed': true},
+        {'label': 'Sample dish', 'submitted': 'Adobo + Rice - ₱65', 'changed': true},
+        {
+          'label': 'Dishes',
+          'submitted': 'Adobo + Rice - ₱65; Sinigang - ₱75',
+          'changed': true,
+          'dishes': [
+            {'name': 'Adobo + Rice', 'price': 65},
+            {'name': 'Sinigang', 'price': 75},
+          ],
+        },
+      ],
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Builder(
+          builder: (context) => ElevatedButton(
+            onPressed: () => Navigator.pushNamed(
+              context,
+              Routes.adminReview,
+              arguments: submission,
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+        routes: Routes.all,
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sample dish'), findsNothing);
+    expect(find.text('Dishes'), findsOneWidget);
+    expect(find.text('Adobo + Rice – ₱65\nSinigang – ₱75'), findsOneWidget);
+  });
+
+  test('extractDishesForTest parses structured dishes and text fallback', () {
+    final structuredRow = SubmissionDiffRow.fromJson({
+      'label': 'Dishes',
+      'submitted': 'Adobo + Rice - ₱65; Sinigang - ₱75',
+      'changed': true,
+      'dishes': [
+        {'name': 'Adobo + Rice', 'price': 65},
+        {'name': 'adobo + rice', 'price': 65},
+        {'name': 'Sinigang', 'price': 75.5},
+        {'name': '', 'price': 50},
+        {'name': 'Bad Price', 'price': -10},
+      ],
+    });
+
+    final structured = AdminState.extractDishesForTest([
+      const SubmissionDiffRow(label: 'Sample dish', submittedValue: 'Adobo + Rice - ₱65'),
+      structuredRow,
+    ]);
+    expect(structured.length, 2);
+    expect(structured[0].name, 'Adobo + Rice');
+    expect(structured[0].price, 65);
+    expect(structured[1].name, 'Sinigang');
+    expect(structured[1].price, 75.5);
+
+    final fallback = AdminState.extractDishesForTest(const [
+      SubmissionDiffRow(
+        label: 'Dishes',
+        submittedValue: 'Tapsilog - ₱85; Halo-Halo – ₱55.50',
+      ),
+    ]);
+    expect(fallback.length, 2);
+    expect(fallback[0].name, 'Tapsilog');
+    expect(fallback[0].price, 85);
+    expect(fallback[1].name, 'Halo-Halo');
+    expect(fallback[1].price, 55.5);
   });
 }

@@ -36,6 +36,16 @@ class SearchService {
 
   static bool get isConfigured => SupabaseConfig.isConfigured;
 
+  /// Clears cached Supabase establishments and meals so subsequent lookups
+  /// reload fresh data (e.g. after an admin approves a submission).
+  void invalidateCatalogCache() {
+    _supabaseEstablishments = null;
+    _supabaseMeals = null;
+    _cachedEstablishmentsById.clear();
+    _cachedMealsById.clear();
+    _catalogLoadFuture = null;
+  }
+
   List<Meal> getAllMeals() {
     final base = _supabaseMeals ?? sampleMeals;
     if (_cachedMealsById.isEmpty) return base;

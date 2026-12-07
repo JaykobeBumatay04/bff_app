@@ -250,10 +250,13 @@ List<SubmissionDiffRow> _visibleRows(List<SubmissionDiffRow> rows) {
   return rows.where((r) => r.label.trim().toLowerCase() != 'sample dish').toList();
 }
 
-/// "Dishes" shows one dish per line. SubmissionDiffRow keeps only the
-/// "a; b" submitted text (not the structured list), so split that.
+/// "Dishes" shows one dish per line, using structured dishes when present
+/// or splitting the "a; b" submitted text otherwise.
 String _displayValue(SubmissionDiffRow row) {
   if (row.label.trim().toLowerCase() != 'dishes') return row.submittedValue;
+  if (row.dishes.isNotEmpty) {
+    return row.dishes.map((d) => d.displayLabel).join('\n');
+  }
   return row.submittedValue
       .split(';')
       .map((s) => s.trim().replaceFirst(' - ₱', ' – ₱'))

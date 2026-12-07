@@ -258,6 +258,13 @@ declare
   v_coord_parts text[];
   v_price numeric(10, 2);
   v_meal_id uuid;
+  v_dishes jsonb;
+  v_dishes_text text;
+  v_dish jsonb;
+  v_dish_part text;
+  v_dish_match text[];
+  v_dish_name text;
+  v_dish_price_raw text;
   v_notif_title text;
 begin
   if not public.is_admin() then
@@ -274,6 +281,13 @@ begin
   end if;
 
   v_est_id := v_sub.establishment_id;
+
+  if v_sub.type <> 'new_listing' and v_est_id is null then
+    select id into v_est_id
+    from public.establishments
+    where lower(name) = lower(trim(v_sub.place_name))
+    limit 1;
+  end if;
 
   if v_sub.type = 'new_listing' then
     for v_elem in select * from jsonb_array_elements(v_sub.payload)
@@ -293,6 +307,13 @@ begin
         v_contact := v_submitted;
       elsif v_label = 'price range' then
         v_price_range := v_submitted;
+      elsif v_label = 'dishes' then
+        if jsonb_typeof(v_elem -> 'dishes') = 'array' then
+          v_dishes := v_elem -> 'dishes';
+        end if;
+        if v_submitted <> '' then
+          v_dishes_text := v_submitted;
+        end if;
       elsif v_label in ('latitude', 'lat')
         and v_submitted ~ '^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)$'
         and v_submitted::double precision between -90 and 90 then
@@ -333,6 +354,60 @@ begin
       v_lng
     )
     returning id into v_est_id;
+
+    if v_dishes is not null and jsonb_array_length(v_dishes) > 0 then
+      for v_dish in select * from jsonb_array_elements(v_dishes)
+      loop
+        v_dish_name := trim(coalesce(v_dish ->> 'name', ''));
+        v_dish_price_raw := trim(coalesce(v_dish ->> 'price', ''));
+        if v_dish_name = ''
+          or v_dish_price_raw !~ '^₱?\s*[0-9]+(\.[0-9]+)?$' then
+          continue;
+        end if;
+
+        v_price := regexp_replace(v_dish_price_raw, '[^0-9.]', '', 'g')::numeric(10, 2);
+
+        select id into v_meal_id
+        from public.meals
+        where establishment_id = v_est_id
+          and lower(name) = lower(v_dish_name)
+        limit 1;
+
+        if v_meal_id is null then
+          insert into public.meals (establishment_id, name, price)
+          values (v_est_id, v_dish_name, v_price);
+        end if;
+      end loop;
+    elsif v_dishes_text is not null and v_dishes_text <> '' then
+      foreach v_dish_part in array string_to_array(v_dishes_text, ';')
+      loop
+        v_dish_match := regexp_match(
+          trim(v_dish_part),
+          '^(.*)\s*[–-]\s*₱?\s*([0-9]+(?:\.[0-9]+)?)$'
+        );
+        if v_dish_match is null then
+          continue;
+        end if;
+
+        v_dish_name := trim(v_dish_match[1]);
+        if v_dish_name = '' then
+          continue;
+        end if;
+
+        v_price := v_dish_match[2]::numeric(10, 2);
+
+        select id into v_meal_id
+        from public.meals
+        where establishment_id = v_est_id
+          and lower(name) = lower(v_dish_name)
+        limit 1;
+
+        if v_meal_id is null then
+          insert into public.meals (establishment_id, name, price)
+          values (v_est_id, v_dish_name, v_price);
+        end if;
+      end loop;
+    end if;
 
   elsif v_sub.type = 'business_info' and v_est_id is not null then
     for v_elem in select * from jsonb_array_elements(v_sub.payload)
@@ -467,9 +542,11 @@ alter table public.photos enable row level security;
 
 -- Profiles
 drop policy if exists "Profiles are readable by owner or admin" on public.profiles;
-create policy "Profiles are readable by owner or admin"
+drop policy if exists "Authenticated users can read profiles" on public.profiles;
+create policy "Authenticated users can read profiles"
   on public.profiles for select
-  using (auth.uid() = id or public.is_admin());
+  to authenticated
+  using (true);
 
 drop policy if exists "Users can update own name only" on public.profiles;
 create policy "Users can update own name only"

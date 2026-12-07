@@ -29,6 +29,7 @@ class _ReviewQueueScreenState extends State<ReviewQueueScreen> {
   }
 
   Future<void> _openSubmission(AdminSubmission submission) async {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final result = await Navigator.pushNamed(
       context,
       Routes.adminReview,
