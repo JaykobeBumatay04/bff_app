@@ -1,0 +1,22 @@
+// Import this one file to get every shared BFF widget:
+// import 'package:bff_app/core/widgets/widgets.dart';
+export 'package:bff_app/views/widgets/bff_app_bar.dart';
+export 'package:bff_app/views/widgets/bff_bottom_nav.dart';
+export 'package:bff_app/views/widgets/bff_button.dart';
+export 'package:bff_app/views/widgets/bff_card.dart';
+export 'package:bff_app/views/widgets/bff_chip.dart';
+export 'package:bff_app/views/widgets/bff_dialog.dart';
+export 'package:bff_app/views/widgets/bff_input.dart';
+export 'package:bff_app/views/widgets/bff_list.dart';
+export 'package:bff_app/views/widgets/bff_logo.dart';
+export 'package:bff_app/views/widgets/bff_sheet.dart';
+export 'package:bff_app/views/widgets/bff_toast.dart';
+export 'package:bff_app/views/widgets/combined_search.dart';
+export 'package:bff_app/views/widgets/empty_state.dart';
+export 'package:bff_app/views/widgets/meal_card.dart';
+export 'package:bff_app/views/widgets/photo_box.dart';
+export 'package:bff_app/views/widgets/place_card.dart';
+export 'package:bff_app/views/widgets/placeholder_screen.dart';
+export 'package:bff_app/views/widgets/skeleton.dart';
+export 'package:bff_app/views/widgets/star_rating.dart';
+export 'package:bff_app/views/widgets/status_badge.dart';

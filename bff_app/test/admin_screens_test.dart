@@ -4,7 +4,8 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'package:bff_app/core/routes.dart';
 import 'package:bff_app/core/theme/app_theme.dart';
-import 'package:bff_app/features/admin/admin_state.dart';
+import 'package:bff_app/controllers/admin_controller.dart';
+import 'package:bff_app/models/admin_submission.dart';
 
 Widget _buildApp({String initialRoute = Routes.adminDashboard}) {
   return MaterialApp(

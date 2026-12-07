@@ -1,69 +1,38 @@
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:bff_app/models/app_notification.dart';
+import 'package:bff_app/services/supabase_client.dart';
 
-import '../models/models.dart';
-import 'base_service.dart';
+/// Reads and updates `public.notifications` (KB-08, KB-09).
+///
+/// The only place notifications talk to Supabase. Row-level security limits
+/// both calls to the signed-in user's own rows.
+class NotificationService {
+  NotificationService._();
 
-class NotificationService extends BaseService {
-  NotificationService([super.client]);
+  static final NotificationService instance = NotificationService._();
 
-  Future<List<AppNotification>> listMine({bool unreadOnly = false, int limit = 50}) async {
-    var q = client.from(Db.notifications).select().eq('user_id', uid);
-    if (unreadOnly) q = q.eq('unread', true);
-    final rows = await q.order('created_at', ascending: false).limit(limit);
-    return rows.map(AppNotification.fromJson).toList();
+  static const String _columns = 'id, user_id, submission_id, status, title, message, unread, created_at';
+
+  /// False when the app runs without SUPABASE_URL / SUPABASE_ANON_KEY; the
+  /// controller then shows sample notifications instead.
+  bool get isAvailable => isSupabaseInitialized;
+
+  /// The signed-in user's notifications, newest first. Empty when nobody is
+  /// signed in. Throws if the request fails.
+  Future<List<AppNotification>> fetchForCurrentUser() async {
+    final userId = supabase.auth.currentUser?.id;
+    if (userId == null) return const [];
+
+    final rows = await supabase
+        .from('notifications')
+        .select(_columns)
+        .eq('user_id', userId)
+        .order('created_at', ascending: false);
+
+    return rows.map(AppNotification.fromMap).toList();
   }
 
-  Future<int> unreadCount() async {
-    final res = await client
-        .from(Db.notifications)
-        .select('id')
-        .eq('user_id', uid)
-        .eq('unread', true)
-        .count(CountOption.exact);
-    return res.count;
-  }
-
-  /// Live stream of the current user's notifications, newest first.
-  Stream<List<AppNotification>> watchMine() {
-    return client
-        .from(Db.notifications)
-        .stream(primaryKey: ['id'])
-        .eq('user_id', uid)
-        .order('created_at', ascending: false)
-        .map((rows) => rows.map(AppNotification.fromJson).toList());
-  }
-
-  Future<void> markRead(String id) async {
-    await client.from(Db.notifications).update({'unread': false}).eq('id', id);
-  }
-
-  Future<void> markAllRead() async {
-    await client
-        .from(Db.notifications)
-        .update({'unread': false})
-        .eq('user_id', uid)
-        .eq('unread', true);
-  }
-
-  /// Admin only (RLS).
-  Future<AppNotification> create({
-    required String userId,
-    String? submissionId,
-    required SubmissionStatus status,
-    required String title,
-    required String message,
-  }) async {
-    final row = await client
-        .from(Db.notifications)
-        .insert({
-          'user_id': userId,
-          'submission_id': submissionId,
-          'status': status.value,
-          'title': title,
-          'message': message,
-        })
-        .select()
-        .single();
-    return AppNotification.fromJson(row);
+  /// Marks one notification as read. Throws if the request fails.
+  Future<void> markRead(String notificationId) async {
+    await supabase.from('notifications').update({'unread': false}).eq('id', notificationId);
   }
 }
