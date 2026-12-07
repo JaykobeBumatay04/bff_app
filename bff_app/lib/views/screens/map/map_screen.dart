@@ -42,7 +42,6 @@ class _MapScreenState extends State<MapScreen> {
 
   late final LocationController _locationController;
   late final MapController _mapController;
-  late final bool _ownsLocationController;
   late final bool _ownsMapController;
   final fm.MapController _tileMapController = fm.MapController();
 
@@ -52,10 +51,10 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void initState() {
     super.initState();
-    _ownsLocationController = widget.locationController == null;
     _ownsMapController = widget.mapController == null;
 
-    _locationController = widget.locationController ?? LocationController();
+    // Session-wide, shared with Home: the position found there is reused.
+    _locationController = widget.locationController ?? LocationController.instance;
     _mapController = widget.mapController ??
         MapController(
           mapService: MapService.instance,
@@ -66,8 +65,10 @@ class _MapScreenState extends State<MapScreen> {
     unawaited(_bootstrap());
   }
 
+  /// Location and establishments load in parallel; the map re-filters when
+  /// a fix arrives. With a session position, initialize returns at once.
   Future<void> _bootstrap() async {
-    await _locationController.initialize();
+    unawaited(_locationController.initialize());
     await _mapController.loadEstablishments();
   }
 
@@ -86,7 +87,6 @@ class _MapScreenState extends State<MapScreen> {
   void dispose() {
     _locationController.removeListener(_handleLocationUpdate);
     if (_ownsMapController) _mapController.dispose();
-    if (_ownsLocationController) _locationController.dispose();
     _tileMapController.dispose();
     super.dispose();
   }

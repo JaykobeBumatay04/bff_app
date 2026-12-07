@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 
 import 'package:bff_app/models/auth_user.dart';
@@ -17,10 +18,32 @@ class AuthService {
 
   static String _key(String email) => email.trim().toLowerCase();
 
-  /// Restores the signed-in user from an existing Supabase session on startup.
+  bool _listening = false;
+
+  /// Restores the signed-in user from an existing Supabase session on
+  /// startup (call and await before the first route is built), so a
+  /// refresh keeps the user logged in.
   Future<void> restoreSession() async {
     if (!isSupabaseInitialized) return;
-    final user = supabase.auth.currentUser;
+    _listenForSignOut();
+    var session = supabase.auth.currentSession;
+    if (session == null) {
+      _currentUser = null;
+      return;
+    }
+    // Supabase restores the stored session at once but refreshes an expired
+    // token in the background; refresh it first so the profile read works.
+    if (session.isExpired) {
+      try {
+        session = (await supabase.auth.refreshSession()).session;
+      } on AuthException {
+        // Refresh token rejected: the session is gone.
+        session = null;
+      } catch (_) {
+        // Offline: keep the stored session.
+      }
+    }
+    final user = session?.user;
     if (user == null) {
       _currentUser = null;
       return;
@@ -28,9 +51,30 @@ class AuthService {
     try {
       _currentUser = await _loadProfile(user);
     } catch (_) {
-      _currentUser = null;
+      // Profile unreachable (e.g. offline): still signed in, as a regular
+      // user until the profile can be read.
+      _currentUser = AuthUser(
+        id: user.id,
+        email: user.email ?? '',
+        role: UserRole.user,
+        name: (user.userMetadata?['name'] as String?) ?? '',
+      );
     }
   }
+
+  /// Clears [currentUser] if Supabase ends the session (another tab logged
+  /// out, refresh token revoked).
+  void _listenForSignOut() {
+    if (_listening) return;
+    _listening = true;
+    supabase.auth.onAuthStateChange.listen((data) {
+      if (data.event == AuthChangeEvent.signedOut) _currentUser = null;
+    }, onError: (Object _) {});
+  }
+
+  /// Sets the signed-in user without Supabase (tests only).
+  @visibleForTesting
+  set debugCurrentUser(AuthUser? user) => _currentUser = user;
 
   /// Returns the signed-in user, or null if sign-in fails (check [lastError]).
   Future<AuthUser?> signIn(String email, String password) async {
@@ -112,11 +156,17 @@ class AuthService {
     }
   }
 
+  /// Ends the session. The local user is cleared even if the network call
+  /// fails, so the app never stays half signed in.
   Future<void> signOut() async {
-    if (isSupabaseInitialized) {
-      await supabase.auth.signOut();
-    }
     _currentUser = null;
+    if (isSupabaseInitialized) {
+      try {
+        await supabase.auth.signOut();
+      } catch (_) {
+        // Supabase still drops the local session on failure.
+      }
+    }
   }
 
   Future<AuthUser> _loadProfile(User user) async {

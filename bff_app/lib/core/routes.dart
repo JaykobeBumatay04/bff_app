@@ -1,4 +1,7 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
+
+import 'package:bff_app/models/auth_user.dart';
+import 'package:bff_app/services/auth_service.dart';
 
 import 'package:bff_app/views/screens/account/kb_routes.dart';
 import 'package:bff_app/views/screens/admin/jd_routes.dart';
@@ -6,6 +9,7 @@ import 'package:bff_app/views/screens/contribute/ke_routes.dart';
 import 'package:bff_app/views/screens/map/br_routes.dart';
 import 'package:bff_app/views/screens/reviews/co_routes.dart';
 import 'package:bff_app/views/screens/search/rj_routes.dart';
+import 'package:bff_app/views/widgets/auth_gate.dart';
 import 'package:bff_app/views/widgets/widget_gallery.dart';
 
 /// Every route name in BFF. Error, empty and dialog states (e.g. KB-02,
@@ -66,4 +70,52 @@ class Routes {
     ...jdRoutes,
     gallery: (_) => const WidgetGallery(),
   };
+
+  // ---- Auth guard ----
+
+  /// The only routes that open without a signed-in user.
+  static const Set<String> publicRoutes = {splash, login, register};
+
+  /// Routes that also need the admin role.
+  static bool isAdminRoute(String name) => name == adminDashboard || name.startsWith('$adminDashboard/');
+
+  /// Where a signed-in user lands (after login, or from splash).
+  static String homeFor(AuthUser user) => user.role == UserRole.admin ? adminDashboard : home;
+
+  /// The route actually shown for [name], given who is signed in:
+  /// - public routes always open;
+  /// - anything else with nobody signed in → [login];
+  /// - admin routes for a non-admin → [home];
+  /// - unknown routes → the user's home, or [login].
+  static String resolve(String? name, AuthUser? user) {
+    final requested = name ?? splash;
+    if (publicRoutes.contains(requested)) return requested;
+    if (user == null) return login;
+    if (!all.containsKey(requested)) return homeFor(user);
+    if (isAdminRoute(requested) && user.role != UserRole.admin) return home;
+    return requested;
+  }
+
+  /// MaterialApp.onGenerateRoute. Use instead of `routes:` (which skips the
+  /// guard). A redirect replaces the requested route: the protected screen is
+  /// never built or added to history, so Back can't return to it.
+  static Route<dynamic> onGenerateRoute(RouteSettings settings) {
+    final target = resolve(settings.name, AuthService.instance.currentUser);
+    final redirected = target != settings.name;
+    final screen = all[target]!;
+    return MaterialPageRoute<dynamic>(
+      settings: redirected ? RouteSettings(name: target) : settings,
+      builder: publicRoutes.contains(target)
+          ? screen
+          : (_) => AuthGate(builder: screen, loginRoute: login),
+    );
+  }
+
+  /// MaterialApp.onGenerateInitialRoutes. On web the first route comes from
+  /// the URL (e.g. `#/account`); open just that route, guarded, instead of
+  /// Flutter's default stack of every path prefix.
+  static List<Route<dynamic>> onGenerateInitialRoutes(String initialRoute) {
+    final name = initialRoute.isEmpty || initialRoute == Navigator.defaultRouteName ? splash : initialRoute;
+    return [onGenerateRoute(RouteSettings(name: name))];
+  }
 }

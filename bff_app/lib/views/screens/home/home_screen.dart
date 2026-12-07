@@ -54,9 +54,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// Starts loading nearby places once the user has allowed location, so the
-  /// OS permission prompt never appears on top of the KB-05 dialog.
+  /// OS permission prompt never appears on top of the KB-05 dialog. The
+  /// position and list are kept for the session, so coming back to Home
+  /// reuses them instead of asking again.
   void _loadNearbyIfAllowed() {
-    if (!_home.needsLocationPrompt && _home.locationOn) _nearbyPlaces.load();
+    if (_home.userAllowedLocation) _nearbyPlaces.load();
   }
 
   Future<void> _askLocation() async {
@@ -89,7 +91,7 @@ class _HomeScreenState extends State<HomeScreen> {
         body: SafeArea(
           bottom: false,
           child: ListenableBuilder(
-            listenable: Listenable.merge([_home, _notifications, _nearbyPlaces]),
+            listenable: Listenable.merge([_home, _home.location, _notifications, _nearbyPlaces]),
             builder: (context, _) {
               final locationOn = _home.locationOn;
               return ListView(

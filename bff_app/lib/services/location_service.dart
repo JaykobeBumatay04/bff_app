@@ -50,6 +50,19 @@ class LocationPosition {
   }
 }
 
+/// Thrown by [LocationProvider.getCurrentPosition] when the browser or OS
+/// refused location access. Timeouts and other failures are not this: they
+/// mean "no fix right now", never "location is off".
+class LocationPermissionDeniedException implements Exception {
+  const LocationPermissionDeniedException({this.permanent = false});
+
+  /// True when the user can only undo it from settings.
+  final bool permanent;
+
+  @override
+  String toString() => 'LocationPermissionDeniedException(permanent: $permanent)';
+}
+
 /// Combined permission and hardware GPS status snapshot.
 class LocationAvailability {
   const LocationAvailability({
@@ -70,6 +83,9 @@ abstract class LocationProvider {
   Future<LocationPermissionStatus> requestPermission();
   Future<bool> isLocationServiceEnabled();
   Stream<bool> get serviceStatusStream;
+
+  /// Returns a fix, or null when none is available right now. Throws
+  /// [LocationPermissionDeniedException] only when access was refused.
   Future<LocationPosition?> getCurrentPosition();
   Stream<LocationPosition> getPositionStream({
     Duration interval = const Duration(seconds: 5),
@@ -169,29 +185,16 @@ class LocationService {
   }
 
   /// Checks current location permission status.
-  Future<LocationPermissionStatus> checkPermission() async {
-    final status = await _provider.checkPermission();
-    if (!identical(_provider, _defaultProvider)) {
-      _syncAppStatePermission(status);
-    }
-    return status;
-  }
+  ///
+  /// Informational only. On the web (Safari especially) the Permissions API
+  /// reports "prompt"/unsupported even after the user allowed location, so
+  /// this must never be used to turn location off, and it never touches the
+  /// user's answer to the in-app location dialog.
+  Future<LocationPermissionStatus> checkPermission() => _provider.checkPermission();
 
-  /// Requests location permission from the active provider.
-  Future<LocationPermissionStatus> requestPermission() async {
-    final status = await _provider.requestPermission();
-    _syncAppStatePermission(status);
-    return status;
-  }
-
-  void _syncAppStatePermission(LocationPermissionStatus status) {
-    if (status == LocationPermissionStatus.granted) {
-      _appState.setLocationAllowed(_appState.userKey, true);
-    } else if (status == LocationPermissionStatus.denied ||
-        status == LocationPermissionStatus.deniedForever) {
-      _appState.setLocationAllowed(_appState.userKey, false);
-    }
-  }
+  /// Requests location permission from the active provider. Like
+  /// [checkPermission], it doesn't change the user's in-app answer.
+  Future<LocationPermissionStatus> requestPermission() => _provider.requestPermission();
 
   /// Checks whether device hardware GPS / location services are turned on.
   Future<bool> isLocationServiceEnabled() {
@@ -211,12 +214,10 @@ class LocationService {
     );
   }
 
-  /// Fetches the user's current position if permission and GPS are enabled.
-  Future<LocationPosition?> getCurrentPosition() async {
-    final availability = await getAvailability();
-    if (!availability.canAccessLocation) return null;
-    return _provider.getCurrentPosition();
-  }
+  /// Fetches the user's current position. Not gated on [checkPermission]:
+  /// the provider asks for permission itself where needed, and its result
+  /// (a fix, null, or [LocationPermissionDeniedException]) is the truth.
+  Future<LocationPosition?> getCurrentPosition() => _provider.getCurrentPosition();
 
   /// Subscribes to live position updates from the active provider.
   Stream<LocationPosition> getPositionStream({

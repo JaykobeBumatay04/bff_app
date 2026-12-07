@@ -8,6 +8,8 @@ import 'package:bff_app/services/auth_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initSupabaseIfConfigured();
+  // Before the first route is built, so the auth guard sees a restored
+  // session and a refresh keeps the user logged in.
   await AuthService.instance.restoreSession();
   runApp(const BffApp());
 }
@@ -22,7 +24,10 @@ class BffApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       initialRoute: Routes.splash,
-      routes: Routes.all,
+      // Every route goes through the auth guard (no `routes:` map, which
+      // would bypass it).
+      onGenerateRoute: Routes.onGenerateRoute,
+      onGenerateInitialRoutes: Routes.onGenerateInitialRoutes,
     );
   }
 }

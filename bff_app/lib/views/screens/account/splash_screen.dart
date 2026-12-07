@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:bff_app/controllers/auth_controller.dart';
 import 'package:bff_app/core/routes.dart';
 import 'package:bff_app/core/theme/app_colors.dart';
 import 'package:bff_app/core/theme/app_text.dart';
@@ -26,6 +27,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
   Timer? _timer;
   bool _leaving = false;
+  final _auth = AuthController();
 
   /// Runs for the whole splash; drives the intro and the progress bar.
   late final AnimationController _controller;
@@ -56,14 +58,18 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   void dispose() {
     _timer?.cancel();
     _controller.dispose();
+    _auth.dispose();
     super.dispose();
   }
 
+  /// Login, or straight to the user's home when a session was restored at
+  /// startup (main awaits AuthService.restoreSession before runApp).
   void _goToLogin() {
     if (_leaving || !mounted) return;
     _leaving = true;
     _timer?.cancel();
-    Navigator.pushReplacementNamed(context, Routes.login);
+    final user = _auth.currentUser;
+    Navigator.pushReplacementNamed(context, user == null ? Routes.login : Routes.homeFor(user));
   }
 
   @override
