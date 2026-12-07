@@ -85,10 +85,11 @@ class EstablishmentPinPreviewCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              PhotoBox(
+              PhotoBox.place(
                 width: 72,
                 height: 72,
                 imageUrl: est.imageUrl,
+                name: est.name,
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(

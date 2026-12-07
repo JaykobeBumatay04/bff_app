@@ -213,11 +213,11 @@ class _EstablishmentScreenState extends State<EstablishmentScreen> {
               AppSpacing.xxl,
             ),
             children: [
-              PhotoBox(
+              PhotoBox.cover(
                 width: double.infinity,
                 height: 150,
                 imageUrl: place.imageUrl,
-                label: 'Cover photo',
+                name: place.name,
                 radius: AppSpacing.radiusMd,
               ),
               const SizedBox(height: AppSpacing.lg),
@@ -435,7 +435,7 @@ class _MenuRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       child: Row(
         children: [
-          PhotoBox(width: 56, height: 56, imageUrl: meal.imageUrl),
+          PhotoBox.meal(width: 56, height: 56, imageUrl: meal.imageUrl, category: meal.category),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Text(

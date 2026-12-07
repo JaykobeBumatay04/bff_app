@@ -116,6 +116,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
                     rating: meals[i].rating,
                     distance: meals[i].distanceLabel.isEmpty ? null : meals[i].distanceLabel,
                     imageUrl: meals[i].imageUrl,
+                    category: meals[i].category,
                     onTap: () => Navigator.pushNamed(
                       context,
                       Routes.establishment,

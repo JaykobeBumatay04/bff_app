@@ -165,10 +165,11 @@ class PlacesListBottomSheet extends StatelessWidget {
                         ),
                         child: Row(
                           children: [
-                            PhotoBox(
+                            PhotoBox.place(
                               width: 56,
                               height: 56,
                               imageUrl: est.imageUrl,
+                              name: est.name,
                             ),
                             const SizedBox(width: AppSpacing.md),
                             Expanded(
