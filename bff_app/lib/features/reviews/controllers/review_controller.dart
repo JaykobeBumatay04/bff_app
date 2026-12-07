@@ -22,6 +22,8 @@ class ReviewController extends ChangeNotifier {
   bool _isSubmitting = false;
   bool _hasLoaded = false;
   String? _errorMessage;
+  String? _ratingError;
+  String? _commentError;
   bool _disposed = false;
 
   String get placeId => _placeId;
@@ -44,7 +46,11 @@ class ReviewController extends ChangeNotifier {
   bool get hasLoaded => _hasLoaded;
   String? get errorMessage => _errorMessage;
 
-  /// True when loaded cleanly with zero reviews (CO-07)
+  /// Field validation messages for the review form (CO-06).
+  String? get ratingError => _ratingError;
+  String? get commentError => _commentError;
+
+  /// True when loaded cleanly with zero reviews (CO-02)
   bool get isEmptyReviews =>
       !_isLoading && _hasLoaded && _errorMessage == null && _reviews.isEmpty;
 
@@ -120,14 +126,10 @@ class ReviewController extends ChangeNotifier {
     required int rating,
     required String comment,
   }) async {
-    if (rating < 1 || rating > 5) {
-      _errorMessage = 'Please select a star rating.';
-      _notifySafe();
-      return false;
-    }
-
-    if (comment.trim().isEmpty) {
-      _errorMessage = 'Please write a short review before submitting.';
+    _ratingError = (rating < 1 || rating > 5) ? 'Please add a star rating' : null;
+    _commentError = comment.trim().isEmpty ? 'Please write a review' : null;
+    if (_ratingError != null || _commentError != null) {
+      _errorMessage = null;
       _notifySafe();
       return false;
     }
@@ -167,6 +169,22 @@ class ReviewController extends ChangeNotifier {
 
   void clearError() {
     if (_errorMessage == null) return;
+    _errorMessage = null;
+    _notifySafe();
+  }
+
+  /// Clears the star-rating validation message (CO-06).
+  void clearRatingError() {
+    if (_ratingError == null && _errorMessage == null) return;
+    _ratingError = null;
+    _errorMessage = null;
+    _notifySafe();
+  }
+
+  /// Clears the review-text validation message (CO-06).
+  void clearCommentError() {
+    if (_commentError == null && _errorMessage == null) return;
+    _commentError = null;
     _errorMessage = null;
     _notifySafe();
   }
