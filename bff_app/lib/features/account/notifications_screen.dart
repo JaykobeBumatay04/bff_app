@@ -61,27 +61,23 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
             // Keeps showing an earlier list if only a refresh failed.
             if (error != null && items.isEmpty) {
-              return Center(
-                child: SingleChildScrollView(
-                  child: EmptyState(
-                    icon: Icons.cloud_off_outlined,
-                    title: "Couldn't load notifications",
-                    message: error,
-                    buttonLabel: 'Retry',
-                    onButton: _notifications.load,
-                  ),
+              return _ScreenCentered(
+                child: _EmptyMessage(
+                  icon: Icons.cloud_off_outlined,
+                  title: "Couldn't load notifications",
+                  message: error,
+                  buttonLabel: 'Retry',
+                  onButton: _notifications.load,
                 ),
               );
             }
 
             if (items.isEmpty) {
-              return const Center(
-                child: SingleChildScrollView(
-                  child: EmptyState(
-                    icon: Icons.notifications_none_outlined,
-                    title: 'No notifications yet',
-                    message: 'Updates about your submissions will show up here.',
-                  ),
+              return const _ScreenCentered(
+                child: _EmptyMessage(
+                  icon: Icons.notifications_none_outlined,
+                  title: 'No notifications yet',
+                  message: 'Updates about your submissions will show up here.',
                 ),
               );
             }
@@ -108,6 +104,73 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 }
 
+/// Centres [child] on the whole screen rather than on the body below the app
+/// bar (KB-09): bottom padding equal to the status bar + app bar height.
+class _ScreenCentered extends StatelessWidget {
+  const _ScreenCentered({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // On short screens drop the offset so the content keeps its room.
+        final offset = constraints.maxHeight > 480 ? topInset : 0.0;
+        return Padding(
+          padding: EdgeInsets.only(bottom: offset),
+          child: Center(child: SingleChildScrollView(child: child)),
+        );
+      },
+    );
+  }
+}
+
+/// Local version of EmptyState for KB-09: bold title and 12 between title
+/// and message. Otherwise the same as the shared widget.
+class _EmptyMessage extends StatelessWidget {
+  const _EmptyMessage({
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.buttonLabel,
+    this.onButton,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+  final String? buttonLabel;
+  final VoidCallback? onButton;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.xl),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 88,
+            height: 88,
+            decoration: const BoxDecoration(color: AppColors.primaryLight, shape: BoxShape.circle),
+            child: Icon(icon, size: 40, color: AppColors.primary),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(title, style: AppText.h3.copyWith(fontWeight: FontWeight.w700), textAlign: TextAlign.center),
+          const SizedBox(height: AppSpacing.md),
+          Text(message, style: AppText.body.copyWith(color: AppColors.textMuted), textAlign: TextAlign.center),
+          if (buttonLabel != null) ...[
+            const SizedBox(height: AppSpacing.lg),
+            BffButton(label: buttonLabel!, onPressed: onButton, expand: false),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.text);
 
@@ -117,7 +180,7 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(AppSpacing.screenPadding, AppSpacing.xl, AppSpacing.screenPadding, AppSpacing.md),
-      child: Text(text, style: AppText.caption.copyWith(fontWeight: FontWeight.w600)),
+      child: Text(text, style: AppText.caption.copyWith(fontWeight: FontWeight.w700)),
     );
   }
 }

@@ -93,7 +93,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       textAlign: TextAlign.center,
                       style: AppText.h1.copyWith(fontSize: 28, fontWeight: FontWeight.w700, color: AppColors.primary),
                     ),
-                    const SizedBox(height: AppSpacing.sm),
+                    const SizedBox(height: AppSpacing.xs),
                     Text(
                       'Eat Big, Spend Small',
                       textAlign: TextAlign.center,
@@ -125,7 +125,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     ],
                     const SizedBox(height: AppSpacing.xxl + AppSpacing.sm),
                     BffButton(label: 'Log in', onPressed: _auth.loginLoading ? null : _logIn),
-                    const SizedBox(height: AppSpacing.lg),
+                    // The link's own 8px tap padding makes up the rest of the 16 gap.
+                    const SizedBox(height: AppSpacing.sm),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
