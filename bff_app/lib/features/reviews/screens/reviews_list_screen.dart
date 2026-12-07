@@ -6,6 +6,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_text.dart';
 import '../../../core/widgets/widgets.dart';
 import '../controllers/review_controller.dart';
+import '../widgets/rating_summary_card.dart';
 import '../widgets/review_card.dart';
 import '../widgets/reviews_empty_view.dart';
 
@@ -45,6 +46,7 @@ class _ReviewsListScreenState extends State<ReviewsListScreen> {
     );
 
     if (submitted == true && mounted) {
+      showBffToast(context, 'Review posted', icon: Icons.check_circle_outline);
       await _controller.loadReviews(
         _controller.placeId,
         fallbackName: _controller.placeName,
@@ -94,94 +96,28 @@ class _ReviewsListScreenState extends State<ReviewsListScreen> {
             );
           }
 
-          return Column(
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screenPadding,
+              AppSpacing.screenPadding,
+              AppSpacing.screenPadding,
+              AppSpacing.xl,
+            ),
             children: [
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(AppSpacing.screenPadding),
-                  children: [
-                    _RatingSummaryCard(
-                      placeName: _controller.placeName,
-                      averageRating: _controller.averageRating,
-                      reviewCount: _controller.reviewCount,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    Text('Customer reviews', style: AppText.h2),
-                    const SizedBox(height: AppSpacing.md),
-                    for (final review in _controller.reviews) ...[
-                      ReviewCard(review: review),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                  ],
-                ),
+              ReviewsPlaceName(_controller.placeName),
+              const SizedBox(height: AppSpacing.md),
+              RatingSummaryCard(reviews: _controller.reviews),
+              const SizedBox(height: AppSpacing.md),
+              BffButton(
+                label: 'Write a review',
+                icon: Icons.edit_outlined,
+                onPressed: _openWriteReview,
               ),
-              SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.screenPadding,
-                    AppSpacing.sm,
-                    AppSpacing.screenPadding,
-                    AppSpacing.md,
-                  ),
-                  child: BffButton(
-                    label: 'Write a review',
-                    icon: Icons.edit_outlined,
-                    onPressed: _openWriteReview,
-                  ),
-                ),
-              ),
+              const SizedBox(height: AppSpacing.xs),
+              for (final review in _controller.reviews) ReviewCard(review: review),
             ],
           );
         },
-      ),
-    );
-  }
-}
-
-class _RatingSummaryCard extends StatelessWidget {
-  const _RatingSummaryCard({
-    required this.placeName,
-    required this.averageRating,
-    required this.reviewCount,
-  });
-
-  final String placeName;
-  final double averageRating;
-  final int reviewCount;
-
-  @override
-  Widget build(BuildContext context) {
-    return BffCard(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Row(
-        children: [
-          Text(
-            averageRating.toStringAsFixed(1),
-            style: AppText.h1.copyWith(fontSize: 32),
-          ),
-          const SizedBox(width: AppSpacing.lg),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  placeName,
-                  style: AppText.bodyMedium,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                StarRating(rating: averageRating, size: 18),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  '$reviewCount ${reviewCount == 1 ? 'review' : 'reviews'}',
-                  style: AppText.caption.copyWith(color: AppColors.textMuted),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }
