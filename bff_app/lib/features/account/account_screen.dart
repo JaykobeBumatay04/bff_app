@@ -78,20 +78,20 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
           children: [
             _ProfileCard(user: user),
-            const SizedBox(height: AppSpacing.xl),
+            const SizedBox(height: AppSpacing.md),
             Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: Text('Contributions', style: AppText.caption.copyWith(fontWeight: FontWeight.w600)),
+              padding: const EdgeInsets.only(bottom: AppSpacing.md),
+              child: Text('Contributions', style: AppText.caption.copyWith(fontWeight: FontWeight.w700)),
             ),
             BffGroup(
               children: [
-                BffListRow(
+                _AccountRow(
                   icon: Icons.add,
                   title: 'Contribute',
                   subtitle: 'Add or update an establishment',
                   onTap: () => Navigator.pushNamed(context, Routes.contribute),
                 ),
-                BffListRow(
+                _AccountRow(
                   icon: Icons.format_list_bulleted,
                   title: 'My submissions',
                   subtitle: 'Track the status of your submissions',
@@ -102,14 +102,84 @@ class _AccountScreenState extends State<AccountScreen> {
             const SizedBox(height: AppSpacing.md),
             BffGroup(
               children: [
-                BffListRow(
+                _AccountRow(
                   icon: Icons.logout,
+                  // KB-10: arrow points left, out of a bracket on the right.
+                  flipIcon: true,
                   title: 'Log out',
                   danger: true,
                   onTap: () => _logOut(context),
                 ),
               ],
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Local version of BffListRow for KB-10: 15px titles, 13px subtitles and
+/// 14 vertical padding (70px rows). danger = red icon and title, no chevron.
+class _AccountRow extends StatelessWidget {
+  const _AccountRow({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.subtitle,
+    this.danger = false,
+    this.flipIcon = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback onTap;
+  final bool danger;
+  final bool flipIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = danger ? AppColors.error : AppColors.primary;
+    final iconWidget = Icon(icon, size: 20, color: accent);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: danger ? const Color(0xFFFFF5F5) : AppColors.primaryLight,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: flipIcon ? Transform.flip(flipX: true, child: iconWidget) : iconWidget,
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: AppText.bodyMedium.copyWith(
+                      fontSize: 15,
+                      color: danger ? AppColors.error : AppColors.textPrimary,
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(subtitle!, style: AppText.body.copyWith(fontSize: 13, color: AppColors.textMuted)),
+                  ],
+                ],
+              ),
+            ),
+            if (!danger) ...[
+              const SizedBox(width: AppSpacing.sm),
+              const Icon(Icons.chevron_right, size: 20, color: AppColors.textMuted),
+            ],
           ],
         ),
       ),

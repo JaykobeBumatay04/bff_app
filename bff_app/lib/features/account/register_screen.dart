@@ -84,7 +84,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     'Find meals that fit your budget near campus.',
                     style: AppText.body.copyWith(color: AppColors.textMuted),
                   ),
-                  const SizedBox(height: AppSpacing.xl),
+                  const SizedBox(height: AppSpacing.lg),
                   BffInput(
                     label: 'Full name',
                     hint: 'Juan Dela Cruz',
@@ -127,7 +127,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                   const SizedBox(height: AppSpacing.xxl + AppSpacing.sm),
                   BffButton(label: 'Register', onPressed: _auth.registerLoading ? null : _register),
-                  const SizedBox(height: AppSpacing.lg),
+                  // The link's own 8px tap padding makes up the rest of the 16 gap.
+                  const SizedBox(height: AppSpacing.sm),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
