@@ -55,13 +55,32 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             final items = _notifications.items;
             final error = _notifications.error;
 
+            final String state;
+            final Widget body;
             if (_notifications.isLoading) {
-              return const Center(child: CircularProgressIndicator(color: AppColors.primary));
-            }
-
-            // Keeps showing an earlier list if only a refresh failed.
-            if (error != null && items.isEmpty) {
-              return _ScreenCentered(
+              state = 'loading';
+              body = ListView(
+                physics: const NeverScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+                children: [
+                  const _SectionLabel('Recent'),
+                  const Divider(height: 1, thickness: 1, color: AppColors.border),
+                  Shimmer(
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < 5; i++) ...const [
+                          ColoredBox(color: AppColors.surface, child: SkeletonListRow(inGroup: true)),
+                          Divider(height: 1, thickness: 1, color: AppColors.border),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            } else if (error != null && items.isEmpty) {
+              // Keeps showing an earlier list if only a refresh failed.
+              state = 'error';
+              body = _ScreenCentered(
                 child: _EmptyMessage(
                   icon: Icons.cloud_off_outlined,
                   title: "Couldn't load notifications",
@@ -70,36 +89,42 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   onButton: _notifications.load,
                 ),
               );
-            }
-
-            if (items.isEmpty) {
-              return const _ScreenCentered(
+            } else if (items.isEmpty) {
+              state = 'empty';
+              body = const _ScreenCentered(
                 child: _EmptyMessage(
                   icon: Icons.notifications_none_outlined,
                   title: 'No notifications yet',
                   message: 'Updates about your submissions will show up here.',
                 ),
               );
+            } else {
+              state = 'list';
+              body = _list(items);
             }
 
-            return ListView(
-              padding: const EdgeInsets.only(bottom: AppSpacing.xl),
-              children: [
-                const _SectionLabel('Recent'),
-                const Divider(height: 1, thickness: 1, color: AppColors.border),
-                for (final n in items) ...[
-                  _NotificationRow(
-                    notification: n,
-                    unread: _notifications.unread(n),
-                    onTap: () => _open(n),
-                  ),
-                  const Divider(height: 1, thickness: 1, color: AppColors.border),
-                ],
-              ],
-            );
+            return BffFadeSwitcher(stateKey: state, child: body);
           },
         ),
       ),
+    );
+  }
+
+  Widget _list(List<AppNotification> items) {
+    return ListView(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+      children: [
+        const _SectionLabel('Recent'),
+        const Divider(height: 1, thickness: 1, color: AppColors.border),
+        for (final n in items) ...[
+          _NotificationRow(
+            notification: n,
+            unread: _notifications.unread(n),
+            onTap: () => _open(n),
+          ),
+          const Divider(height: 1, thickness: 1, color: AppColors.border),
+        ],
+      ],
     );
   }
 }

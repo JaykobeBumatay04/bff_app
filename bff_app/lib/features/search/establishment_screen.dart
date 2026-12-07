@@ -140,14 +140,33 @@ class _EstablishmentScreenState extends State<EstablishmentScreen> {
     }
   }
 
+  /// Crossfades skeleton → details (or → "Place not found").
   @override
   Widget build(BuildContext context) {
+    return BffFadeSwitcher(
+      stateKey: _isLoading && _place == null
+          ? 'loading'
+          : _place == null
+              ? 'missing'
+              : 'place',
+      child: _buildPage(context),
+    );
+  }
+
+  Widget _buildPage(BuildContext context) {
     if (_isLoading && _place == null) {
-      return const Scaffold(
-        backgroundColor: AppColors.screen,
-        appBar: BffAppBar(title: 'Loading...'),
-        body: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
+      return Scaffold(
+        backgroundColor: AppColors.surface,
+        appBar: const BffAppBar(title: ''),
+        body: ListView(
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screenPadding,
+            AppSpacing.lg,
+            AppSpacing.screenPadding,
+            AppSpacing.xxl,
+          ),
+          children: const [SkeletonEstablishment()],
         ),
       );
     }
@@ -260,28 +279,34 @@ class _EstablishmentScreenState extends State<EstablishmentScreen> {
               const SizedBox(height: AppSpacing.lg),
               Text('Full menu', style: AppText.h2.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: AppSpacing.xs),
-              if (_isLoadingMenu && menu.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
-                  child: Center(
-                    child: CircularProgressIndicator(color: AppColors.primary),
-                  ),
-                )
-              else if (menu.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                  child: Text('No menu items listed yet.', style: rjMetaStyle),
-                )
-              else
-                for (var i = 0; i < menu.length; i++) ...[
-                  _MenuRow(
-                    meal: menu[i],
-                    saved: _controller.isMealSaved(menu[i].id),
-                    onToggleSave: () => _toggleMeal(menu[i]),
-                  ),
-                  if (i < menu.length - 1)
-                    const Divider(height: 1, thickness: 1, color: AppColors.border),
-                ],
+              BffFadeSwitcher(
+                stateKey: _isLoadingMenu && menu.isEmpty
+                    ? 'loading'
+                    : menu.isEmpty
+                        ? 'empty'
+                        : 'menu',
+                child: _isLoadingMenu && menu.isEmpty
+                    ? const SkeletonMenuRows(count: 4)
+                    : menu.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                            child: Text('No menu items listed yet.', style: rjMetaStyle),
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < menu.length; i++) ...[
+                                _MenuRow(
+                                  meal: menu[i],
+                                  saved: _controller.isMealSaved(menu[i].id),
+                                  onToggleSave: () => _toggleMeal(menu[i]),
+                                ),
+                                if (i < menu.length - 1)
+                                  const Divider(height: 1, thickness: 1, color: AppColors.border),
+                              ],
+                            ],
+                          ),
+              ),
               const SizedBox(height: AppSpacing.lg),
               BffGroup(
                 children: [

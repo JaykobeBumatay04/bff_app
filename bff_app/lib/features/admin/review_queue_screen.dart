@@ -77,75 +77,97 @@ class _ReviewQueueScreenState extends State<ReviewQueueScreen> {
               child: ListenableBuilder(
                 listenable: _adminState,
                 builder: (context, _) {
-                  if (_adminState.isLoading && _adminState.pendingSubmissions.isEmpty) {
-                    return const Center(
-                      child: CircularProgressIndicator(color: AppColors.primary),
-                    );
-                  }
-
-                  if (_adminState.error != null && _adminState.pendingSubmissions.isEmpty) {
-                    return Center(
-                      child: SingleChildScrollView(
-                        child: EmptyState(
-                          icon: Icons.error_outline,
-                          title: 'Could not load queue',
-                          message: _adminState.error!,
-                          buttonLabel: 'Retry',
-                          onButton: () => _adminState.load(force: true),
-                        ),
-                      ),
-                    );
-                  }
-
-                  final items = _adminState.filtered(_filter);
-
-                  if (items.isEmpty) {
-                    return RefreshIndicator(
-                      color: AppColors.primary,
-                      onRefresh: () => _adminState.load(force: true),
-                      child: ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        children: const [
-                          SizedBox(height: 64),
-                          EmptyState(
-                            icon: Icons.check_circle_outline,
-                            title: 'No pending submissions',
-                            message: 'New submissions will appear here.',
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-
-                  return RefreshIndicator(
-                    color: AppColors.primary,
-                    onRefresh: () => _adminState.load(force: true),
-                    child: ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.screenPadding,
-                        0,
-                        AppSpacing.screenPadding,
-                        AppSpacing.xl,
-                      ),
-                      children: [
-                        BffGroup(
-                          children: [
-                            for (final item in items)
-                              _SubmissionRow(
-                                submission: item,
-                                onTap: () => _openSubmission(item),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
+                  final loading = _adminState.isLoading && _adminState.pendingSubmissions.isEmpty;
+                  final failed = _adminState.error != null && _adminState.pendingSubmissions.isEmpty;
+                  return BffFadeSwitcher(
+                    stateKey: loading
+                        ? 'loading'
+                        : failed
+                            ? 'error'
+                            : _adminState.filtered(_filter).isEmpty
+                                ? 'empty'
+                                : 'list',
+                    child: _queueBody(),
                   );
                 },
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _queueBody() {
+    if (_adminState.isLoading && _adminState.pendingSubmissions.isEmpty) {
+      return ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.screenPadding,
+          0,
+          AppSpacing.screenPadding,
+          AppSpacing.xl,
+        ),
+        children: const [SkeletonListGroup(count: 5)],
+      );
+    }
+
+    if (_adminState.error != null && _adminState.pendingSubmissions.isEmpty) {
+      return Center(
+        child: SingleChildScrollView(
+          child: EmptyState(
+            icon: Icons.error_outline,
+            title: 'Could not load queue',
+            message: _adminState.error!,
+            buttonLabel: 'Retry',
+            onButton: () => _adminState.load(force: true),
+          ),
+        ),
+      );
+    }
+
+    final items = _adminState.filtered(_filter);
+
+    if (items.isEmpty) {
+      return RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: () => _adminState.load(force: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: const [
+            SizedBox(height: 64),
+            EmptyState(
+              icon: Icons.check_circle_outline,
+              title: 'No pending submissions',
+              message: 'New submissions will appear here.',
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: () => _adminState.load(force: true),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.screenPadding,
+          0,
+          AppSpacing.screenPadding,
+          AppSpacing.xl,
+        ),
+        children: [
+          BffGroup(
+            children: [
+              for (final item in items)
+                _SubmissionRow(
+                  submission: item,
+                  onTap: () => _openSubmission(item),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

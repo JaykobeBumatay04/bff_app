@@ -144,37 +144,45 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       // The "See map" tap padding already adds 4 below the subtitle.
       const SizedBox(height: AppSpacing.md),
-      if (_nearbyPlaces.isLoading)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
-          child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        )
-      else if (_nearbyPlaces.nearby.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-          child: Text(
-            'No places within 2 km of you yet.',
-            textAlign: TextAlign.center,
-            style: AppText.body.copyWith(color: AppColors.textMuted),
-          ),
-        )
-      else
-        for (final item in _nearbyPlaces.nearby) ...[
-          PlaceCard(
-            name: item.establishment.name,
-            type: item.establishment.type,
-            distance: item.formattedDistance,
-            rating: _ratingOf(item.establishment.rating, item.establishment.reviewCount),
-            priceRange: item.establishment.priceRange.isEmpty ? null : item.establishment.priceRange,
-            imageUrl: item.establishment.imageUrl,
-            onTap: () => Navigator.pushNamed(
-              context,
-              Routes.establishment,
-              arguments: item.establishment.id,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
+      BffFadeSwitcher(
+        stateKey: _nearbyPlaces.isLoading
+            ? 'loading'
+            : _nearbyPlaces.nearby.isEmpty
+                ? 'empty'
+                : 'list',
+        child: _nearbyPlaces.isLoading
+            ? const SkeletonList(item: SkeletonPlaceCard(), count: 4)
+            : _nearbyPlaces.nearby.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                    child: Text(
+                      'No places within 2 km of you yet.',
+                      textAlign: TextAlign.center,
+                      style: AppText.body.copyWith(color: AppColors.textMuted),
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final item in _nearbyPlaces.nearby) ...[
+                        PlaceCard(
+                          name: item.establishment.name,
+                          type: item.establishment.type,
+                          distance: item.formattedDistance,
+                          rating: _ratingOf(item.establishment.rating, item.establishment.reviewCount),
+                          priceRange: item.establishment.priceRange.isEmpty ? null : item.establishment.priceRange,
+                          imageUrl: item.establishment.imageUrl,
+                          onTap: () => Navigator.pushNamed(
+                            context,
+                            Routes.establishment,
+                            arguments: item.establishment.id,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                    ],
+                  ),
+      ),
     ];
   }
 

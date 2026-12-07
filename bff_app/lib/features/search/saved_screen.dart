@@ -126,8 +126,10 @@ class _SavedScreenState extends State<SavedScreen> {
 
           final Widget content;
           if (loading) {
-            content = const Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
+            content = ListView(
+              physics: const NeverScrollableScrollPhysics(),
+              padding: _listPadding,
+              children: const [SkeletonList(item: SkeletonPlaceCard(), count: 4)],
             );
           } else if (nothingSaved) {
             content = SingleChildScrollView(
@@ -170,7 +172,16 @@ class _SavedScreenState extends State<SavedScreen> {
                   ],
                 ),
               ),
-              Expanded(child: content),
+              Expanded(
+                child: BffFadeSwitcher(
+                  stateKey: loading
+                      ? 'loading'
+                      : nothingSaved
+                          ? 'empty'
+                          : _tab,
+                  child: content,
+                ),
+              ),
             ],
           );
         },

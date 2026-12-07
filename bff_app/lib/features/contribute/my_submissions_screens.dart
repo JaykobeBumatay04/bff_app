@@ -54,108 +54,144 @@ class _MySubmissionsScreenState extends State<MySubmissionsScreen> {
         body: ListenableBuilder(
           listenable: _state,
           builder: (context, _) {
-            if (_state.loadingSubmissions && _state.mySubmissions.isEmpty) {
-              return const Center(
-                child: CircularProgressIndicator(color: AppColors.primary),
-              );
-            }
-
-            if (_state.submissionsError != null && _state.mySubmissions.isEmpty) {
-              return Center(
-                child: SingleChildScrollView(
-                  child: EmptyState(
-                    icon: Icons.error_outline,
-                    title: 'Could not load submissions',
-                    message: _state.submissionsError!,
-                    buttonLabel: 'Retry',
-                    onButton: () => _state.loadMySubmissions(force: true),
-                  ),
-                ),
-              );
-            }
-
-            final items = _state.mySubmissions;
-            if (items.isEmpty) {
-              return Center(
-                child: SingleChildScrollView(
-                  child: EmptyState(
-                    icon: Icons.inbox_outlined,
-                    title: 'No submissions yet',
-                    message: 'Contribute a new place or menu update to see it tracked here.',
-                    buttonLabel: 'Contribute now',
-                    onButton: () => Navigator.pushNamed(context, Routes.contribute),
-                  ),
-                ),
-              );
-            }
-
-            final shown = _filter == null
-                ? items
-                : items.where((s) => s.status == _filter).toList();
-
-            return RefreshIndicator(
-              color: AppColors.primary,
-              onRefresh: () => _state.loadMySubmissions(force: true),
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(AppSpacing.screenPadding),
-                children: [
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    clipBehavior: Clip.none,
-                    child: Row(
-                      children: [
-                        for (final (label, status) in _filters) ...[
-                          BffChip(
-                            label: label,
-                            selected: _filter == status,
-                            onTap: () => setState(() => _filter = status),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  if (shown.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-                      child: Text(
-                        'No submissions with this status.',
-                        textAlign: TextAlign.center,
-                        style: AppText.body.copyWith(color: AppColors.textMuted),
-                      ),
-                    )
-                  else
-                    BffGroup(
-                      children: [
-                        for (final sub in shown)
-                          BffListRow(
-                            title: sub.placeName,
-                            subtitle: '${sub.kind.label} · ${sub.timeAgo}',
-                            onTap: () => Navigator.pushNamed(
-                              context,
-                              Routes.submissionDetail,
-                              arguments: sub,
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const SizedBox(width: AppSpacing.sm),
-                                StatusBadge(sub.status),
-                                const SizedBox(width: AppSpacing.xs),
-                                const Icon(Icons.chevron_right,
-                                    size: 20, color: AppColors.textMuted),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                ],
-              ),
+            final loading = _state.loadingSubmissions && _state.mySubmissions.isEmpty;
+            final failed = _state.submissionsError != null && _state.mySubmissions.isEmpty;
+            return BffFadeSwitcher(
+              stateKey: loading
+                  ? 'loading'
+                  : failed
+                      ? 'error'
+                      : _state.mySubmissions.isEmpty
+                          ? 'empty'
+                          : 'list',
+              child: _body(context),
             );
           },
         ),
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context) {
+    if (_state.loadingSubmissions && _state.mySubmissions.isEmpty) {
+      return ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.screenPadding),
+        children: const [
+          Shimmer(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    SkeletonBox(width: 52, height: 32, radius: AppSpacing.radiusFull),
+                    SizedBox(width: AppSpacing.sm),
+                    SkeletonBox(width: 76, height: 32, radius: AppSpacing.radiusFull),
+                    SizedBox(width: AppSpacing.sm),
+                    SkeletonBox(width: 86, height: 32, radius: AppSpacing.radiusFull),
+                  ],
+                ),
+                SizedBox(height: AppSpacing.md),
+                SkeletonListGroup(count: 5),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (_state.submissionsError != null && _state.mySubmissions.isEmpty) {
+      return Center(
+        child: SingleChildScrollView(
+          child: EmptyState(
+            icon: Icons.error_outline,
+            title: 'Could not load submissions',
+            message: _state.submissionsError!,
+            buttonLabel: 'Retry',
+            onButton: () => _state.loadMySubmissions(force: true),
+          ),
+        ),
+      );
+    }
+
+    final items = _state.mySubmissions;
+    if (items.isEmpty) {
+      return Center(
+        child: SingleChildScrollView(
+          child: EmptyState(
+            icon: Icons.inbox_outlined,
+            title: 'No submissions yet',
+            message: 'Contribute a new place or menu update to see it tracked here.',
+            buttonLabel: 'Contribute now',
+            onButton: () => Navigator.pushNamed(context, Routes.contribute),
+          ),
+        ),
+      );
+    }
+
+    final shown = _filter == null
+        ? items
+        : items.where((s) => s.status == _filter).toList();
+
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: () => _state.loadMySubmissions(force: true),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.screenPadding),
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            child: Row(
+              children: [
+                for (final (label, status) in _filters) ...[
+                  BffChip(
+                    label: label,
+                    selected: _filter == status,
+                    onTap: () => setState(() => _filter = status),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (shown.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+              child: Text(
+                'No submissions with this status.',
+                textAlign: TextAlign.center,
+                style: AppText.body.copyWith(color: AppColors.textMuted),
+              ),
+            )
+          else
+            BffGroup(
+              children: [
+                for (final sub in shown)
+                  BffListRow(
+                    title: sub.placeName,
+                    subtitle: '${sub.kind.label} · ${sub.timeAgo}',
+                    onTap: () => Navigator.pushNamed(
+                      context,
+                      Routes.submissionDetail,
+                      arguments: sub,
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(width: AppSpacing.sm),
+                        StatusBadge(sub.status),
+                        const SizedBox(width: AppSpacing.xs),
+                        const Icon(Icons.chevron_right,
+                            size: 20, color: AppColors.textMuted),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+        ],
       ),
     );
   }
@@ -244,8 +280,13 @@ class _SubmissionDetailScreenState extends State<SubmissionDetailScreen> {
     );
   }
 
+  /// Crossfades skeleton → submission.
   @override
   Widget build(BuildContext context) {
+    return BffFadeSwitcher(stateKey: _sub == null ? 'loading' : 'loaded', child: _buildPage(context));
+  }
+
+  Widget _buildPage(BuildContext context) {
     final sub = _sub;
     if (sub == null) {
       return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -253,8 +294,23 @@ class _SubmissionDetailScreenState extends State<SubmissionDetailScreen> {
         child: Scaffold(
           backgroundColor: AppColors.screen,
           appBar: const BffAppBar(title: 'Submission'),
-          body: const Center(
-            child: CircularProgressIndicator(color: AppColors.primary),
+          body: ListView(
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(AppSpacing.screenPadding),
+            children: const [
+              Shimmer(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SkeletonBox(height: 120, radius: AppSpacing.radiusMd),
+                    SizedBox(height: AppSpacing.lg),
+                    SkeletonLine(width: 140, height: 14),
+                    SizedBox(height: AppSpacing.md),
+                    SkeletonBox(height: 160, radius: AppSpacing.radiusMd),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       );
