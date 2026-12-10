@@ -1,34 +1,60 @@
 # BFF: Budget Friendly Food – Eat Big, Spend Small
 
-Flutter app for finding affordable meals near campus within your budget.
+A Flutter app for finding affordable meals near the University of Santo Tomas.
+Users search by craving and budget, browse nearby places on a map, read and
+write reviews, save favorites, and contribute new places or price updates that
+an administrator reviews before they go live.
 
-## Team
-| Code | Member | Builds |
+- Web version: https://bff-ust.pages.dev
+- Android APK: tinyurl.com/2jswmdcf
+
+## Team (Group 1, 3CSD – ICS26011)
+| Code | Member | Module |
 | --- | --- | --- |
-| KB | Kobe (lead) | Splash, Login, Register, Location, Home, Notifications, Account |
-| RJ | Rjon | Search, Filters, Establishment details, Saved |
-| BR | Bryan | Map, Location, Directions |
-| CO | Coleen | Ratings & reviews |
-| KE | Keith | Contributions and My submissions |
-| JD | JD | Admin and back end |
+| KB | Jaykobe Kyle Bumatay (lead) | Splash, Login, Register, Location, Home, Notifications, Account |
+| RJ | Rjon Artrey Cairo Timpog | Search, Filters, Categories, Establishment details, Saved |
+| BR | Bryan Flores | Map, Location, Directions |
+| CO | Jysrael Jan Coleen Bacinillo | Ratings and reviews |
+| KE | Keith Loise Cabrera | Contributions and My submissions |
+| JD | Jowey Deandre Marasigan | Backend (Supabase) and Admin |
+
+## Tech stack
+Flutter and Dart · Supabase (PostgreSQL, Auth, Storage, Row Level Security) ·
+flutter_map with OpenStreetMap · geolocator · image_picker · url_launcher ·
+shared_preferences · google_fonts (Poppins)
+
+## Project structure (MVC)
+```
+lib/
+  main.dart
+  models/        data classes (Place, Meal, Review, AppNotification, ...)
+  services/      the only code that talks to Supabase
+  controllers/   app state and rules (ChangeNotifier)
+  views/
+    screens/     screens per module (account, home, search, saved, map,
+                 reviews, contribute, admin, notifications)
+    widgets/     shared widgets (buttons, inputs, cards, chips, ...)
+  core/          theme, routes and helpers
+supabase/
+  schema.sql     database tables, policies and the approve_submission function
+test/            widget and flow tests
+```
 
 ## Run the app
+The Supabase URL and publishable key are passed at build time and are not
+stored in the source code.
+
 ```
 flutter pub get
-flutter run -d chrome     # quick test in the browser
-flutter run               # on an Android phone or emulator
+flutter run -d chrome --dart-define=SUPABASE_URL=<url> --dart-define=SUPABASE_ANON_KEY=<publishable key>
+flutter build apk --release --dart-define=SUPABASE_URL=<url> --dart-define=SUPABASE_ANON_KEY=<publishable key>
 ```
 
-## Folders
-- `lib/core/theme` – colors, text styles, theme (use these, no hard-coded colors or fonts)
-- `lib/core/widgets` – shared widgets
-- `lib/core/routes.dart` – every route name
-- `lib/features/<module>` – each member's screens
-- `lib/data` – Supabase, models and services
+Without the keys the app still opens and shows a "Supabase is not configured"
+message instead of crashing.
 
-## Git rules
-1. Work only on your branch: `feature/kb`, `feature/rj`, `feature/br`, `feature/co`, `feature/ke`, `feature/jd`.
-2. Every morning: Fetch origin, then Branch → Update from main.
-3. Commit small with clear messages, then Push origin.
-4. When a screen is done, open a Pull Request to `main`. Kobe reviews and merges.
-5. Never commit Supabase keys.
+## Tests
+```
+flutter analyze
+flutter test
+```
